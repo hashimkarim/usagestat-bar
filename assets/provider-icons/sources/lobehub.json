@@ -1,5 +1,5 @@
 {
-  "commit": "05260484d9f4de68f90cc87a634ae68fa4043efd",
+  "commit": "5034719d101444e1e5931831bdc1a858c9111f8a",
   "icons": {
     "ace": {
       "artworks": {
@@ -2354,6 +2354,18 @@
       },
       "name": "LM Studio"
     },
+    "lobebase": {
+      "artworks": {
+        "icon": {
+          "color": "lobebase-color.svg",
+          "monochrome": "lobebase.svg"
+        },
+        "text": {
+          "monochrome": "lobebase-text.svg"
+        }
+      },
+      "name": "LobeBase"
+    },
     "lobehub": {
       "artworks": {
         "icon": {
@@ -4282,5 +4294,5 @@
     }
   },
   "repository": "https://github.com/lobehub/lobe-icons",
-  "tocSha256": "55d19851984f4cf7f01f0da95eac1b4de102a3bef3b5e53a0ad1b7c2c7b52a31"
+  "tocSha256": "c0a8ddc8c457af5efa10dff60bfb02ed6f241148fbb9f284f55d1dd4a68f5dd5"
 }

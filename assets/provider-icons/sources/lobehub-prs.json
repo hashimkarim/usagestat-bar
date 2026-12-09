@@ -2635,6 +2635,524 @@
           ]
         }
       }
+    },
+    {
+      "number": 483,
+      "url": "https://github.com/lobehub/lobe-icons/pull/483",
+      "title": "✨ feat: add MartLLM icon",
+      "stateAtReview": "open",
+      "repository": "al-global-tech/lobe-icons",
+      "commit": "c29eb73ba03214f7a0c1757eb924215fe41c7449",
+      "files": {
+        "src/MartLLM/components/Avatar.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconAvatar, { type IconAvatarProps } from '@/features/IconAvatar';\n\nimport { AVATAR_BACKGROUND, AVATAR_COLOR, AVATAR_ICON_MULTIPLE, TITLE } from '../style';\nimport Mono from './Mono';\n\nexport type AvatarProps = Omit<IconAvatarProps, 'Icon'>;\n\nconst Avatar = memo<AvatarProps>(({ ...rest }) => {\n  return (\n    <IconAvatar\n      Icon={Mono}\n      aria-label={TITLE}\n      background={AVATAR_BACKGROUND}\n      color={AVATAR_COLOR}\n      iconMultiple={AVATAR_ICON_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Avatar;\n",
+          "gitBlob": "1f7dbe509f03eae1f3f236f218fc2f7a2e3363e3",
+          "sha256": "a2d626a04075ef1f667afbf87818093367218154b14307c247e430169951ccdb"
+        },
+        "src/MartLLM/components/Mono.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"evenodd\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M22.01 5.7L21.66 5.14L21.23 4.63L20.72 4.19L20.15 3.85L19.53 3.59L18.88 3.43L18.22 3.38L17.55 3.43L16.9 3.59L16.29 3.85L15.72 4.19L15.21 4.63L14.78 5.14L14.43 5.7L14.17 6.32L14.02 6.97L13.96 7.64L14.02 8.3L14.17 8.95L14.43 9.57L14.78 10.14L15.21 10.64L15.72 11.08L16.29 11.43L16.9 11.68L17.55 11.84L18.22 11.89L18.88 11.84L19.53 11.68L20.15 11.43L20.72 11.08L21.23 10.64L21.66 10.14L22.01 9.57L22.26 8.95L22.42 8.3L22.47 7.64L22.42 6.97L22.26 6.32zM20.26 8.68L20.07 8.98L19.84 9.26L19.56 9.49L19.26 9.68L18.93 9.82L18.58 9.9L18.22 9.93L17.86 9.9L17.51 9.82L17.18 9.68L16.87 9.49L16.6 9.26L16.36 8.98L16.18 8.68L16.04 8.34L15.96 7.99L15.93 7.64L15.96 7.28L16.04 6.93L16.18 6.6L16.36 6.29L16.6 6.02L16.87 5.78L17.18 5.6L17.51 5.46L17.86 5.37L18.22 5.35L18.58 5.37L18.93 5.46L19.26 5.6L19.56 5.78L19.84 6.02L20.07 6.29L20.26 6.6L20.4 6.93L20.48 7.28L20.51 7.64L20.48 7.99L20.4 8.34zM6.17 9.82L5.98 9.5L5.73 9.21L5.45 8.97L5.13 8.77L4.78 8.63L4.41 8.54L4.04 8.51L3.66 8.54L3.29 8.63L2.95 8.77L2.63 8.97L2.34 9.21L2.09 9.5L1.9 9.82L1.75 10.17L1.67 10.53L1.64 10.91L1.67 11.28L1.75 11.65L1.9 12L2.09 12.32L2.34 12.61L2.63 12.85L2.95 13.05L3.29 13.19L3.66 13.28L4.04 13.31L4.41 13.28L4.78 13.19L5.13 13.05L5.45 12.85L5.73 12.61L5.98 12.32L6.17 12L6.22 11.89L6.9 11.89L12.07 17.06L12.19 17.16L12.32 17.24L12.46 17.3L12.61 17.33L12.76 17.35L12.92 17.33L13.07 17.3L13.21 17.24L13.34 17.16L13.46 17.06L13.56 16.94L13.64 16.81L13.7 16.67L13.73 16.52L13.75 16.36L13.73 16.21L13.7 16.06L13.64 15.92L13.56 15.79L13.46 15.67L8.7 10.91L13.46 6.15L13.56 6.03L13.64 5.9L13.7 5.76L13.73 5.61L13.75 5.45L13.73 5.3L13.7 5.15L13.64 5.01L13.56 4.88L13.46 4.76L13.34 4.66L13.21 4.58L13.07 4.52L12.92 4.48L12.76 4.47L12.61 4.48L12.46 4.52L12.32 4.58L12.19 4.66L12.07 4.76L6.9 9.93L6.22 9.93zM21.66 13.86L21.23 13.36L20.72 12.92L20.15 12.57L19.53 12.32L18.88 12.16L18.22 12.11L17.55 12.16L16.9 12.32L16.29 12.57L15.72 12.92L15.21 13.36L14.78 13.86L14.43 14.43L14.17 15.05L14.02 15.7L13.96 16.36L14.02 17.03L14.17 17.68L14.43 18.3L14.78 18.86L15.21 19.37L15.72 19.81L16.29 20.15L16.9 20.41L17.55 20.57L18.22 20.62L18.88 20.57L19.53 20.41L20.15 20.15L20.72 19.81L21.23 19.37L21.66 18.86L22.01 18.3L22.26 17.68L22.42 17.03L22.47 16.36L22.42 15.7L22.26 15.05L22.01 14.43zM20.07 17.71L19.84 17.98L19.56 18.22L19.26 18.4L18.93 18.54L18.58 18.63L18.22 18.65L17.86 18.63L17.51 18.54L17.18 18.4L16.87 18.22L16.6 17.98L16.36 17.71L16.18 17.4L16.04 17.07L15.96 16.72L15.93 16.36L15.96 16.01L16.04 15.66L16.18 15.32L16.36 15.02L16.6 14.74L16.87 14.51L17.18 14.32L17.51 14.18L17.86 14.1L18.22 14.07L18.58 14.1L18.93 14.18L19.26 14.32L19.56 14.51L19.84 14.74L20.07 15.02L20.26 15.32L20.4 15.66L20.48 16.01L20.51 16.36L20.48 16.72L20.4 17.07L20.26 17.4z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "bee589a5e52abaa8f04b3c33fc8d9399e8c2ecb7",
+          "sha256": "f1c2f3f8f20bfdd467ad6e219b8cad3e0b4a32cfc208c693ecbcb22c1f368559"
+        },
+        "src/MartLLM/style.ts": {
+          "content": "export const TITLE = 'MartLLM';\nexport const COLOR_PRIMARY = '#000';\n\n// Avatar constants\nexport const AVATAR_BACKGROUND = '#fff';\nexport const AVATAR_COLOR = COLOR_PRIMARY;\nexport const AVATAR_ICON_MULTIPLE = 0.8;\n",
+          "gitBlob": "2b0a9d593832c09f3aeb79b38748796b1ea3de9d",
+          "sha256": "879b63d66106e5dc2711636b96750bc2156ac0540f27771b96ea0436da406c65"
+        }
+      },
+      "icons": {
+        "martllm": {
+          "name": "MartLLM",
+          "componentName": "MartLLM",
+          "artworks": {
+            "icon": {
+              "monochrome": "martllm.svg"
+            }
+          }
+        }
+      },
+      "artworkSources": {
+        "martllm.svg": {
+          "path": "src/MartLLM/components/Mono.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/MartLLM/components/Mono.tsx",
+            "src/MartLLM/style.ts"
+          ]
+        }
+      }
+    },
+    {
+      "number": 484,
+      "url": "https://github.com/lobehub/lobe-icons/pull/484",
+      "title": "✨ feat: add TrustedRouter icon",
+      "stateAtReview": "open",
+      "repository": "jperla/lobe-icons",
+      "commit": "ac68ec52057b732b3ef423596d1ef4e72a11c458",
+      "files": {
+        "src/TrustedRouter/components/Avatar.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconAvatar, { type IconAvatarProps } from '@/features/IconAvatar';\n\nimport { AVATAR_BACKGROUND, AVATAR_COLOR, AVATAR_ICON_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\n\nexport type AvatarProps = Omit<IconAvatarProps, 'Icon'>;\n\nconst Avatar = memo<AvatarProps>(({ ...rest }) => {\n  return (\n    <IconAvatar\n      Icon={Color}\n      aria-label={TITLE}\n      background={AVATAR_BACKGROUND}\n      color={AVATAR_COLOR}\n      iconMultiple={AVATAR_ICON_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Avatar;\n",
+          "gitBlob": "2fa6d4191705aa90d95726b53ef979ebb3f33174",
+          "sha256": "5c645a3c9fce1867906ea18b40a5d7d79907979b8ef793e1db0dd0d1359bd41c"
+        },
+        "src/TrustedRouter/components/Color.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"evenodd\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M1.4 6.5h5.1a1 1 0 0 1 .707.293L11.414 11H15.5a1 1 0 0 1 0 2H8.914l-4.207 4.207A1 1 0 0 1 4 17.5H1.4a1 1 0 0 1 0-2h2.186l2.5-2.5H1.4a1 1 0 0 1 0-2h7.186l-2.5-2.5H1.4a1 1 0 0 1 0-2\" />\n      <path\n        d=\"M17.137 11.035A1 1 0 0 1 17.4 11h5.2a1 1 0 0 1 0 2h-5.2a1 1 0 0 1-.263-.035 1.9 1.9 0 1 1 0-1.93\"\n        fill=\"#0F9D58\"\n      />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "f9a2c16ed949974f1c538b8e756c5656c2faadd9",
+          "sha256": "ac30ef0e28be7778094b3ce07d1332310873f976408bd27124d50605dd0f6bd1"
+        },
+        "src/TrustedRouter/components/Combine.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconCombine, { type IconCombineProps } from '@/features/IconCombine';\n\nimport { COMBINE_SPACE_MULTIPLE, COMBINE_TEXT_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\nimport Mono from './Mono';\nimport Text from './Text';\n\nexport interface CombineProps extends Omit<IconCombineProps, 'Icon' | 'Text'> {\n  type?: 'color' | 'mono';\n}\n\nconst Combine = memo<CombineProps>(({ type = 'mono', ...rest }) => {\n  const Icon = type === 'color' ? Color : Mono;\n\n  return (\n    <IconCombine\n      Icon={Icon}\n      Text={Text}\n      aria-label={TITLE}\n      spaceMultiple={COMBINE_SPACE_MULTIPLE}\n      textMultiple={COMBINE_TEXT_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Combine;\n",
+          "gitBlob": "c8157b85de3a4257c7c1c5a114b93a01c83dfb10",
+          "sha256": "85fb788400dc6bfa76b1929747796dd5283c84b07d0caaa1f10f7cec9046182b"
+        },
+        "src/TrustedRouter/components/Mono.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"evenodd\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M1.4 6.5h5.1a1 1 0 0 1 .707.293L11.414 11h2.47a1.9 1.9 0 0 1 3.253.035A1 1 0 0 1 17.4 11h5.2a1 1 0 0 1 0 2h-5.2a1 1 0 0 1-.263-.035 1.9 1.9 0 0 1-3.253.035h-4.97l-4.207 4.207A1 1 0 0 1 4 17.5H1.4a1 1 0 0 1 0-2h2.186l2.5-2.5H1.4a1 1 0 0 1 0-2h7.186l-2.5-2.5H1.4a1 1 0 0 1 0-2\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "024ed896655a6575411d201d57e1814c22f8bc6d",
+          "sha256": "c0dc169631f6f567d3f5ad32853dd5ab4e4f16bceaacef9d8845c6fd323b97bf"
+        },
+        "src/TrustedRouter/components/Text.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"evenodd\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 200 24\"\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M7.36 23.6V4.87H.21V1.21H18.8v3.66h-7.18V23.6Zm10.78 0V6.44h3.33l.33 2.71h.22q.33-.81.8-1.52.48-.7 1.23-1.14t1.83-.44q.52 0 .96.1t.67.2v3.75h-1.2q-1.02 0-1.8.28-.79.28-1.33.86-.54.59-.8 1.47t-.26 2.06v8.85Zm15.97.4q-2.49 0-4.04-1.36-1.55-1.35-1.55-4.62V6.43h3.99v10.88q0 .91.2 1.51.22.6.63.98.4.38 1 .54.58.17 1.3.17 1.08 0 1.94-.53.87-.52 1.38-1.45t.5-2.1v-10h3.98v17.18h-3.3l-.32-2.29h-.23q-.59.79-1.39 1.39t-1.82.95-2.27.34m18.97 0q-1.86 0-3.27-.4-1.4-.42-2.35-1.14-.95-.71-1.42-1.68-.47-.96-.47-2.1l.01-.3.02-.2h3.92v.27q.03.88.55 1.42.53.54 1.38.77t1.8.22q.84 0 1.6-.17t1.28-.6.5-1.05q0-.85-.65-1.3-.65-.47-1.71-.76T52 16.36q-1.08-.3-2.16-.65-1.07-.36-1.94-.92-.86-.55-1.4-1.43-.54-.89-.54-2.2 0-1.27.55-2.21.56-.95 1.54-1.59.98-.63 2.32-.96t2.9-.33q1.54 0 2.8.33t2.18.93T59.7 8.8t.5 1.91l-.01.46-.02.26h-3.88v-.23q0-.62-.38-1.06-.37-.44-1.08-.7-.7-.26-1.74-.26-.79 0-1.37.13-.6.13-.97.35-.37.23-.57.53t-.2.65q0 .62.5.98.48.36 1.32.62l1.81.56 2.42.66q1.24.35 2.3.87t1.7 1.47.66 2.51q0 1.5-.58 2.57-.57 1.06-1.6 1.7-1.02.63-2.41.93-1.39.29-3.02.29m14.2 0q-1.6 0-2.51-.64-.92-.63-1.3-1.63-.37-1-.37-2.04v-10h-2.05V6.44h2.15l.72-4.8h3.17v4.8h2.97V9.7h-2.97v9.6q0 .68.35 1.06.36.38 1.08.38h1.54v2.74q-.33.13-.8.24-.48.12-1 .2t-.98.08m11.79 0q-2.74 0-4.57-.96-1.83-.97-2.75-2.96-.9-1.99-.9-5.06 0-3.1.9-5.08.92-1.97 2.75-2.94 1.83-.96 4.57-.96 2.48 0 4.16.93t2.53 2.86.85 5V16H74.92q.07 1.6.5 2.7.42 1.09 1.31 1.63t2.37.54q.75 0 1.4-.2.66-.2 1.15-.6.49-.41.77-1.03.27-.62.27-1.44h3.92q0 1.63-.57 2.84-.57 1.2-1.6 2-1.03.78-2.4 1.17t-2.97.39m-4.08-10.8h7.48q0-1.09-.25-1.84-.24-.75-.69-1.24t-1.06-.7-1.4-.21q-1.27 0-2.14.42-.87.43-1.32 1.3-.46.89-.62 2.26M94.68 24q-2.1 0-3.63-.95-1.53-.94-2.36-2.94-.84-1.99-.84-5.12 0-3.1.85-5.08t2.35-2.92 3.4-.95q1.17 0 2.15.26t1.73.8q.76.54 1.28 1.32h.2V0h3.98v23.6h-3.3l-.33-2.28h-.22q-.82 1.34-2.2 2.01-1.4.67-3.06.67m1.24-3.43q1.37 0 2.22-.62t1.26-1.8.4-2.87v-.42q0-1.28-.22-2.29-.23-1.01-.7-1.7-.48-.68-1.21-1.04-.74-.36-1.75-.36-1.47 0-2.34.57t-1.24 1.76-.37 3.02v.46q0 1.8.37 2.97.38 1.18 1.24 1.75.87.57 2.34.57m11.17 3.04V1.2h11.78q2.48 0 4.12.85 1.63.85 2.45 2.41.81 1.57.81 3.7 0 2.18-.98 3.86t-2.87 2.53l4.64 9.05h-4.64l-4.11-8.33h-6.96v8.33Zm4.24-11.89h7.22q1.63 0 2.51-.94.88-.95.88-2.62 0-1.07-.39-1.8-.4-.74-1.14-1.14-.75-.39-1.86-.39h-7.22ZM136.15 24q-2.81 0-4.7-.96-1.9-.97-2.85-2.96-.94-1.99-.94-5.06 0-3.1.94-5.08.95-1.97 2.84-2.94 1.9-.96 4.7-.96 2.85 0 4.73.96 1.87.97 2.82 2.94.95 1.98.95 5.08 0 3.07-.95 5.06-.95 2-2.82 2.96-1.88.96-4.72.96m0-3.27q1.56 0 2.53-.6t1.4-1.83.44-3.05v-.46q0-1.83-.44-3.05-.44-1.23-1.4-1.83-.97-.6-2.53-.6-1.57 0-2.53.6-.97.6-1.4 1.83-.45 1.22-.45 3.05v.46q0 1.83.44 3.05.44 1.23 1.4 1.83.97.6 2.54.6M152.18 24q-2.48 0-4.03-1.36-1.55-1.35-1.55-4.62V6.43h3.98v10.88q0 .91.21 1.51t.62.98 1 .54 1.3.17q1.08 0 1.95-.53.86-.52 1.37-1.45.5-.93.5-2.1v-10h3.99v17.18h-3.3l-.33-2.29h-.22q-.6.79-1.4 1.39t-1.82.95q-1.03.34-2.27.34M169 24q-1.6 0-2.52-.64-.91-.63-1.29-1.63-.37-1-.37-2.04v-10h-2.06V6.44h2.15l.72-4.8h3.17v4.8h2.97V9.7h-2.97v9.6q0 .68.36 1.06t1.08.38h1.53v2.74q-.33.13-.8.24-.47.12-1 .2-.52.08-.97.08m11.78 0q-2.74 0-4.57-.96-1.83-.97-2.74-2.96t-.91-5.06q0-3.1.9-5.08.92-1.97 2.75-2.94 1.83-.96 4.57-.96 2.48 0 4.17.93 1.68.93 2.53 2.86t.85 5V16h-11.7q.07 1.6.5 2.7.42 1.09 1.32 1.63t2.37.54q.75 0 1.4-.2t1.14-.6q.5-.41.77-1.03.28-.62.28-1.44h3.92q0 1.63-.58 2.84-.57 1.2-1.6 2-1.02.78-2.4 1.17t-2.97.39m-4.08-10.8h7.48q0-1.09-.25-1.84-.24-.75-.68-1.24t-1.06-.7-1.4-.21q-1.28 0-2.14.42-.87.43-1.33 1.3-.45.89-.62 2.26m13.72 10.4V6.44h3.33l.32 2.71h.23q.33-.81.8-1.52.48-.7 1.23-1.14t1.82-.44q.53 0 .97.1t.67.2v3.75h-1.21q-1.01 0-1.8.28-.78.28-1.32.86-.54.59-.8 1.47t-.26 2.06v8.85Z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "1d330ef76f73947880028e2c0983c5c7988bed50",
+          "sha256": "025510859a23c620c3a418cf239928ec3c63f78f2a4b76e8ee34f4735f753ce1"
+        },
+        "src/TrustedRouter/style.ts": {
+          "content": "export const TITLE = 'TrustedRouter';\nexport const COMBINE_TEXT_MULTIPLE = 0.55;\nexport const COMBINE_SPACE_MULTIPLE = 0.3;\nexport const COLOR_PRIMARY = '#0F9D58';\n\n// Avatar constants\nexport const AVATAR_BACKGROUND = '#000';\nexport const AVATAR_COLOR = '#fff';\nexport const AVATAR_ICON_MULTIPLE = 0.75;\n",
+          "gitBlob": "66919fb583e9be3259390ea13ddd5d6b8b9d2211",
+          "sha256": "cda0ae79fbe1d387bddc78238d5507de643993c488150b9cbd21e337f40c1c8f"
+        }
+      },
+      "icons": {
+        "trustedrouter": {
+          "name": "TrustedRouter",
+          "componentName": "TrustedRouter",
+          "artworks": {
+            "icon": {
+              "monochrome": "trustedrouter.svg",
+              "color": "trustedrouter-color.svg"
+            },
+            "text": {
+              "monochrome": "trustedrouter-text.svg"
+            }
+          }
+        }
+      },
+      "artworkSources": {
+        "trustedrouter.svg": {
+          "path": "src/TrustedRouter/components/Mono.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/TrustedRouter/components/Mono.tsx",
+            "src/TrustedRouter/style.ts"
+          ]
+        },
+        "trustedrouter-color.svg": {
+          "path": "src/TrustedRouter/components/Color.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/TrustedRouter/components/Color.tsx",
+            "src/TrustedRouter/style.ts"
+          ]
+        },
+        "trustedrouter-text.svg": {
+          "path": "src/TrustedRouter/components/Text.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/TrustedRouter/components/Text.tsx",
+            "src/TrustedRouter/style.ts"
+          ]
+        }
+      }
+    },
+    {
+      "number": 486,
+      "url": "https://github.com/lobehub/lobe-icons/pull/486",
+      "title": "✨ feat: add Morse icon",
+      "stateAtReview": "open",
+      "repository": "askmorse/lobe-icons",
+      "commit": "0adf613db6320d9552cbdecbea78c381c52ddbb4",
+      "files": {
+        "src/Morse/components/Avatar.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconAvatar, { type IconAvatarProps } from '@/features/IconAvatar';\n\nimport { AVATAR_BACKGROUND, AVATAR_COLOR, AVATAR_ICON_MULTIPLE, TITLE } from '../style';\nimport Mono from './Mono';\n\nexport type AvatarProps = Omit<IconAvatarProps, 'Icon'>;\n\nconst Avatar = memo<AvatarProps>(({ ...rest }) => {\n  return (\n    <IconAvatar\n      Icon={Mono}\n      aria-label={TITLE}\n      background={AVATAR_BACKGROUND}\n      color={AVATAR_COLOR}\n      iconMultiple={AVATAR_ICON_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Avatar;\n",
+          "gitBlob": "1f7dbe509f03eae1f3f236f218fc2f7a2e3363e3",
+          "sha256": "a2d626a04075ef1f667afbf87818093367218154b14307c247e430169951ccdb"
+        },
+        "src/Morse/components/Color.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M11.2 0c0 5-5 10-10 10 5 0 10 5 10 10z\" fill=\"#1A1D23\" />\n      <path d=\"M12.8 4c0 5 5 10 10 10-5 0-10 5-10 10z\" fill=\"#1A1D23\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "7c8189f31eb6c3762fbbc1ed26856a7e3f719e51",
+          "sha256": "314cad12e397c7d15f146fe17052a02141719a1c2cdbe2fe923ac644440be5f6"
+        },
+        "src/Morse/components/Combine.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconCombine, { type IconCombineProps } from '@/features/IconCombine';\n\nimport { COMBINE_SPACE_MULTIPLE, COMBINE_TEXT_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\nimport Mono from './Mono';\nimport Text from './Text';\n\nexport interface CombineProps extends Omit<IconCombineProps, 'Icon' | 'Text'> {\n  type?: 'color' | 'mono';\n}\nconst Combine = memo<CombineProps>(({ type = 'mono', ...rest }) => {\n  const Icon = type === 'color' ? Color : Mono;\n\n  return (\n    <IconCombine\n      Icon={Icon}\n      Text={Text}\n      aria-label={TITLE}\n      spaceMultiple={COMBINE_SPACE_MULTIPLE}\n      textMultiple={COMBINE_TEXT_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Combine;\n",
+          "gitBlob": "23910637d704d251b9942c90bbfc9c82d631211a",
+          "sha256": "9b674a7ce17ef1fda563aa759c36da91d9b25316d68a8d0ed98646637d13b896"
+        },
+        "src/Morse/components/Mono.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"evenodd\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M11.2 0c0 5-5 10-10 10 5 0 10 5 10 10zM12.8 4c0 5 5 10 10 10-5 0-10 5-10 10z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "0b14be72f41ee9281f25616aebc1066099596fd8",
+          "sha256": "4cc128f3333c5ac33855b5af91bf7e7d38f52f21c8997e50461e9d7672be8608"
+        },
+        "src/Morse/components/Text.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"nonzero\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 93.248 24\"\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M0 23.53V21.952L1.913 21.65Q2.618 21.55 2.769 21.13Q2.92 20.71 2.954 19.938L3.927 3.457Q3.994 2.618 3.776 2.299Q3.558 1.98 2.887 1.88L1.007 1.578V0H8.761L14.534 17.052L14.669 16.716L20.677 0H28.431V1.578L26.316 1.88Q25.712 1.947 25.51 2.283Q25.309 2.618 25.343 3.592L26.283 20.073Q26.316 20.945 26.551 21.264Q26.786 21.583 27.39 21.65L29.438 21.952V23.53H19.871V21.952L21.952 21.65Q22.59 21.55 22.808 21.214Q23.027 20.878 22.959 19.938L21.986 2.853V2.585L15.676 19.737H12.352L6.277 2.551V2.82L5.236 20.073Q5.203 20.71 5.354 21.113Q5.505 21.516 6.31 21.65L8.224 21.952V23.53ZM39.441 24Q36.957 24 35.11 22.943Q33.264 21.885 32.274 19.955Q31.284 18.025 31.284 15.407Q31.284 12.52 32.324 10.422Q33.365 8.324 35.312 7.183Q37.259 6.042 39.91 6.042Q42.361 6.042 44.14 7.083Q45.919 8.123 46.892 10.036Q47.866 11.95 47.866 14.568Q47.866 17.421 46.825 19.552Q45.785 21.684 43.905 22.842Q42.025 24 39.441 24ZM39.91 21.952Q41.387 21.952 42.394 21.197Q43.401 20.442 43.922 18.965Q44.442 17.488 44.442 15.373Q44.442 13.628 44.09 12.269Q43.737 10.909 43.083 9.952Q42.428 8.996 41.488 8.492Q40.548 7.989 39.373 7.989Q37.863 7.989 36.822 8.727Q35.782 9.466 35.228 10.876Q34.674 12.285 34.674 14.4Q34.674 16.783 35.312 18.462Q35.95 20.14 37.124 21.046Q38.299 21.952 39.91 21.952ZM49.913 23.53V21.952L51.524 21.65Q52.062 21.55 52.229 21.231Q52.397 20.912 52.397 20.039V10.573Q52.397 9.399 52.196 8.996Q51.994 8.593 51.256 8.492L49.611 8.257L49.813 6.646L54.378 6.277L54.78 6.512L55.15 9.533H55.25Q56.224 7.821 57.499 6.931Q58.775 6.042 60.252 6.042Q61.829 6.042 62.769 6.915Q63.709 7.787 63.709 9.231Q63.709 10.103 63.457 10.691Q63.206 11.278 62.702 11.58Q62.199 11.883 61.46 11.883Q60.52 11.883 60 11.497Q59.48 11.11 59.48 10.406Q59.48 10.137 59.547 9.869Q59.614 9.6 59.765 9.248Q59.916 8.895 60.117 8.459Q59.379 8.09 58.573 8.341Q57.768 8.593 57.08 9.315Q56.392 10.036 55.955 11.06Q55.519 12.084 55.519 13.225V20.106Q55.519 20.912 55.67 21.197Q55.821 21.483 56.358 21.55L59.245 21.986V23.53ZM65.119 24 64.582 18.227 66.428 18.092Q66.898 19.401 67.569 20.274Q68.241 21.147 69.147 21.583Q70.053 22.02 71.127 22.02Q72.638 22.02 73.477 21.264Q74.316 20.509 74.316 19.166Q74.316 18.428 73.964 17.924Q73.611 17.421 72.738 17.001Q71.866 16.582 70.389 16.179Q68.912 15.776 67.871 15.29Q66.831 14.803 66.193 14.199Q65.555 13.594 65.27 12.839Q64.985 12.084 64.985 11.077Q64.985 9.533 65.69 8.408Q66.394 7.284 67.703 6.663Q69.013 6.042 70.758 6.042Q71.799 6.042 72.822 6.361Q73.846 6.68 74.45 7.183L74.719 6.042H76.162L76.599 11.513L74.719 11.345Q74.383 9.734 73.309 8.778Q72.235 7.821 70.825 7.821Q69.382 7.821 68.576 8.459Q67.771 9.097 67.771 10.271Q67.771 11.01 68.123 11.513Q68.476 12.017 69.331 12.42Q70.187 12.822 71.664 13.259Q73.141 13.695 74.182 14.182Q75.222 14.669 75.86 15.273Q76.498 15.877 76.8 16.649Q77.102 17.421 77.102 18.428Q77.102 20.073 76.33 21.331Q75.558 22.59 74.215 23.295Q72.873 24 71.06 24Q69.751 24 68.66 23.698Q67.569 23.396 66.864 22.859L66.495 24ZM86.669 24Q84.218 24 82.422 22.926Q80.627 21.852 79.636 19.871Q78.646 17.891 78.646 15.239Q78.646 12.453 79.67 10.389Q80.694 8.324 82.54 7.183Q84.386 6.042 86.836 6.042Q88.683 6.042 90.076 6.78Q91.469 7.519 92.241 8.862Q93.013 10.204 93.013 11.983Q93.013 12.688 92.895 13.51Q92.778 14.333 92.543 15.239H82.036Q82.103 17.186 82.775 18.613Q83.446 20.039 84.638 20.778Q85.829 21.516 87.441 21.516Q88.716 21.516 89.924 20.979Q91.133 20.442 92.073 19.502L93.248 20.643Q92.106 22.221 90.327 23.11Q88.548 24 86.669 24ZM82.036 13.393H89.757Q89.824 13.057 89.841 12.671Q89.857 12.285 89.857 11.849Q89.857 9.835 89.001 8.811Q88.145 7.787 86.467 7.787Q85.192 7.787 84.269 8.425Q83.345 9.063 82.775 10.305Q82.204 11.547 82.036 13.393Z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "ae60c3bf9dd49b12034a68cf9dacfcf4ee92b7f6",
+          "sha256": "4cf6ac7a5d7478b9e80fd50f7b2af25ec8c2da356126308a058322721200ac30"
+        },
+        "src/Morse/style.ts": {
+          "content": "export const TITLE = 'Morse';\nexport const COMBINE_TEXT_MULTIPLE = 0.46;\nexport const COMBINE_SPACE_MULTIPLE = 0.24;\nexport const COLOR_PRIMARY = '#1A1D23';\n\n// Official mark: https://trymorse.ai/brand/mark.svg\nexport const AVATAR_BACKGROUND = '#16181C';\nexport const AVATAR_COLOR = '#F1F2F4';\nexport const AVATAR_ICON_MULTIPLE = 0.68;\n",
+          "gitBlob": "a26cab47588e788134caae8865bfa6937e09a0ea",
+          "sha256": "3c2b825312a7f91742d828f3a99f5e3777713100966aef442cd7c4579d11e58f"
+        }
+      },
+      "icons": {
+        "morse": {
+          "name": "Morse",
+          "componentName": "Morse",
+          "artworks": {
+            "icon": {
+              "monochrome": "morse.svg",
+              "color": "morse-color.svg"
+            },
+            "text": {
+              "monochrome": "morse-text.svg"
+            }
+          }
+        }
+      },
+      "artworkSources": {
+        "morse.svg": {
+          "path": "src/Morse/components/Mono.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/Morse/components/Mono.tsx",
+            "src/Morse/style.ts"
+          ]
+        },
+        "morse-color.svg": {
+          "path": "src/Morse/components/Color.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/Morse/components/Color.tsx",
+            "src/Morse/style.ts"
+          ]
+        },
+        "morse-text.svg": {
+          "path": "src/Morse/components/Text.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/Morse/components/Text.tsx",
+            "src/Morse/style.ts"
+          ]
+        }
+      }
+    },
+    {
+      "number": 487,
+      "url": "https://github.com/lobehub/lobe-icons/pull/487",
+      "title": "✨ feat: add HopBase brand icons and provider mapping",
+      "stateAtReview": "open",
+      "repository": "victor-zzh/lobe-icons",
+      "commit": "1775269cce2dde92ce82d96e985112e9ab532a64",
+      "files": {
+        "src/HopBase/components/Avatar.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconAvatar, { type IconAvatarProps } from '@/features/IconAvatar';\n\nimport { AVATAR_BACKGROUND, AVATAR_COLOR, AVATAR_ICON_MULTIPLE, TITLE } from '../style';\nimport Mono from './Mono';\n\nexport type AvatarProps = Omit<IconAvatarProps, 'Icon'>;\n\nconst Avatar = memo<AvatarProps>(({ ...rest }) => {\n  return (\n    <IconAvatar\n      Icon={Mono}\n      aria-label={TITLE}\n      background={AVATAR_BACKGROUND}\n      color={AVATAR_COLOR}\n      iconMultiple={AVATAR_ICON_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Avatar;\n",
+          "gitBlob": "1f7dbe509f03eae1f3f236f218fc2f7a2e3363e3",
+          "sha256": "a2d626a04075ef1f667afbf87818093367218154b14307c247e430169951ccdb"
+        },
+        "src/HopBase/components/Color.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport { useFillIds } from '@/hooks/useFillId';\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  const [a, b] = useFillIds(TITLE, 2);\n\n  return (\n    <svg\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path\n        d=\"M5.438 0h13.124A5.438 5.438 0 0 1 24 5.438v13.124A5.438 5.438 0 0 1 18.562 24H5.438A5.438 5.438 0 0 1 0 18.562V5.438A5.438 5.438 0 0 1 5.438 0Z\"\n        fill={a.fill}\n      />\n      <path\n        d=\"M5.438 0h13.124A5.438 5.438 0 0 1 24 5.438v13.124A5.438 5.438 0 0 1 18.562 24H5.438A5.438 5.438 0 0 1 0 18.562V5.438A5.438 5.438 0 0 1 5.438 0Z\"\n        fill={b.fill}\n      />\n      <path\n        d=\"M7.078 7.031a1.078 1.078 0 0 1 2.156 0v2.727C10.106 9.212 11.032 8.906 12 8.906s1.894.306 2.766.852V7.031a1.078 1.078 0 0 1 2.156 0v9.938a1.078 1.078 0 0 1-2.156 0v-4.445c-1.061-1.07-1.979-1.462-2.766-1.462s-1.705.392-2.766 1.462v4.445a1.078 1.078 0 0 1-2.156 0Z\"\n        fill=\"#fff\"\n      />\n      <defs>\n        <linearGradient\n          gradientUnits=\"userSpaceOnUse\"\n          id={a.id}\n          x1=\"1.875\"\n          x2=\"22.125\"\n          y1=\"0.938\"\n          y2=\"23.063\"\n        >\n          <stop offset=\"0%\" stopColor=\"#D35800\" />\n          <stop offset=\"52%\" stopColor=\"#C45100\" />\n          <stop offset=\"100%\" stopColor=\"#9C3F00\" />\n        </linearGradient>\n        <radialGradient cx=\"18.24\" cy=\"4.32\" gradientUnits=\"userSpaceOnUse\" id={b.id} r=\"22.8\">\n          <stop offset=\"0%\" stopColor=\"#FFD0B3\" stopOpacity=\"0.55\" />\n          <stop offset=\"42%\" stopColor=\"#FFB594\" stopOpacity=\"0.14\" />\n          <stop offset=\"100%\" stopColor=\"#FFB594\" stopOpacity=\"0\" />\n        </radialGradient>\n      </defs>\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "35ca6d95f8f6048509a31e0632f543d13c253250",
+          "sha256": "ad14ee5d30656b0bbd43ddcbc9fcf5481228ef87dc534a60dea4ec422c478f3f"
+        },
+        "src/HopBase/components/Combine.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconCombine, { type IconCombineProps } from '@/features/IconCombine';\n\nimport { COMBINE_SPACE_MULTIPLE, COMBINE_TEXT_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\nimport Mono from './Mono';\nimport Text from './Text';\n\nexport interface CombineProps extends Omit<IconCombineProps, 'Icon' | 'Text'> {\n  type?: 'color' | 'mono';\n}\n\nconst Combine = memo<CombineProps>(({ type = 'mono', ...rest }) => {\n  const Icon = type === 'color' ? Color : Mono;\n\n  return (\n    <IconCombine\n      Icon={Icon}\n      Text={Text}\n      aria-label={TITLE}\n      spaceMultiple={COMBINE_SPACE_MULTIPLE}\n      textMultiple={COMBINE_TEXT_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Combine;\n",
+          "gitBlob": "c8157b85de3a4257c7c1c5a114b93a01c83dfb10",
+          "sha256": "85fb788400dc6bfa76b1929747796dd5283c84b07d0caaa1f10f7cec9046182b"
+        },
+        "src/HopBase/components/Mono.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M3.86 3.783a1.783 1.783 0 0 1 3.566 0v4.509C8.867 7.389 10.4 6.884 12 6.884s3.133.505 4.574 1.408V3.783a1.783 1.783 0 0 1 3.566 0v16.434a1.783 1.783 0 0 1-3.566 0v-7.351C14.82 11.098 13.301 10.45 12 10.45s-2.82.648-4.574 2.416v7.351a1.783 1.783 0 0 1-3.566 0Z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "6d236b812975f814c4eae2d17df087e34c7c102d",
+          "sha256": "5715a81263cb42636cfa8b0b5cbf2ab063b67fd251cf6ca00f16bd96b7dbae75"
+        },
+        "src/HopBase/components/Text.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"nonzero\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 90 24\"\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M10.941 17.268v-6.144h-5.9v6.144H2.037V2.5h3.004v5.976h5.9V2.5h3.004v14.768Zm10.633.254q-1.605 0-2.76-.709-1.156-.708-1.781-2.015-.624-1.308-.624-3.079 0-1.789.624-3.078.625-1.289 1.781-1.998 1.155-.708 2.76-.708t2.76.708q1.156.709 1.78 1.998t.624 3.078q0 1.771-.624 3.079-.624 1.307-1.78 2.015t-2.76.709m0-2.332q.996 0 1.557-.621.561-.62.561-1.76v-2.161q0-1.158-.561-1.77t-1.557-.612q-.976 0-1.547.612-.572.612-.572 1.77v2.161q0 1.14.572 1.76.571.621 1.547.621m7.461 6.31V6.188h2.919v1.85h.103q.261-.947 1.095-1.525t1.919-.578q1.412 0 2.361.671t1.444 1.96.494 3.153q0 1.862-.494 3.161-.494 1.3-1.444 1.971-.949.671-2.361.671-1.085 0-1.914-.589-.83-.589-1.1-1.514h-.103V21.5Zm5.084-6.367q.97 0 1.588-.674.617-.673.617-1.773V10.77q0-1.117-.617-1.782-.618-.664-1.588-.664-.617 0-1.109.203t-.774.587-.282.908v3.395q0 .535.282.924t.774.591q.492.201 1.109.201m7.865 2.135V2.5h7.01q1.82 0 2.86 1.037t1.04 2.753q0 1.119-.374 1.802-.373.683-.988 1t-1.336.366v.127q.51.003 1.071.195t1.06.594q.5.402.814 1.064t.314 1.611q0 1.169-.497 2.125-.497.955-1.354 1.525-.857.569-1.957.569Zm3.004-6.206v3.667h3.802q.473 0 .816-.175.343-.174.531-.501.188-.328.188-.798v-.719q0-.47-.188-.798-.188-.327-.531-.501-.343-.175-.816-.175Zm0-6.022v3.561h3.326q.463 0 .798-.171t.511-.5.176-.786v-.647q0-.458-.176-.786-.176-.329-.511-.5t-.798-.171Zm20.685 12.228h-1.619q-.587 0-1.074-.285-.486-.286-.766-.839-.281-.553-.281-1.317v-.256l.674.776h-.759q-.266 1.066-1.129 1.621t-2.113.554q-1.681 0-2.581-.897-.899-.898-.899-2.349 0-1.163.57-1.917.571-.754 1.634-1.133 1.062-.38 2.541-.38h1.815v-.754q0-.857-.454-1.353-.455-.497-1.496-.497-.937 0-1.506.408-.569.409-.941.951l-1.737-1.548q.643-.975 1.67-1.547 1.027-.571 2.725-.571 2.292 0 3.475 1.036t1.183 2.97v5.035h1.068Zm-3.987-4.719h-1.63q-.987 0-1.484.333t-.497.974v.336q0 .624.412.942t1.151.318q.576 0 1.032-.165t.736-.503.28-.852Zm9.826 4.973q-1.592 0-2.683-.527-1.091-.528-1.94-1.483l1.748-1.731q.598.674 1.327 1.065t1.657.39q.953 0 1.349-.312.395-.313.395-.852 0-.455-.286-.704t-.951-.343l-1.156-.145q-1.211-.166-2.042-.578t-1.25-1.112q-.418-.699-.418-1.697 0-1.611 1.156-2.585 1.155-.973 3.097-.973 1.124 0 1.91.202.787.203 1.382.594.596.392 1.13.942l-1.698 1.719q-.504-.526-1.176-.849t-1.422-.322q-.82 0-1.199.284-.379.283-.379.759 0 .495.287.757t1.014.377l1.189.163q1.82.239 2.717 1.065.897.827.897 2.237 0 1.058-.577 1.892t-1.622 1.301-2.456.466m11.462 0q-1.662 0-2.843-.709-1.181-.708-1.804-2.015t-.623-3.079q0-1.753.605-3.051t1.759-2.016 2.798-.717q1.784 0 2.905.777 1.121.778 1.656 2.056.536 1.279.536 2.787v.912h-7.237v.219q0 1.147.641 1.836.64.69 1.929.69 1.001 0 1.629-.415.628-.414 1.141-1l1.513 1.788q-.71.884-1.894 1.41-1.185.527-2.711.527M82.92 8.11q-.676 0-1.168.306t-.759.849q-.267.544-.267 1.28v.166h4.209v-.197q0-.721-.225-1.26-.224-.539-.673-.842-.448-.302-1.117-.302\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "058579f5261c9ef5b45879cbb6a0780c5a66ed87",
+          "sha256": "3cb930f552e80c3dd6d28b99a8a7c5aa74f4db5c605b1673dda9cd09b996a916"
+        },
+        "src/HopBase/style.ts": {
+          "content": "export const TITLE = 'HopBase';\nexport const COMBINE_TEXT_MULTIPLE = 0.78;\nexport const COMBINE_SPACE_MULTIPLE = 0.2;\nexport const COLOR_PRIMARY = '#C45100';\nexport const COLOR_GRADIENT = 'linear-gradient(135deg, #D35800 0%, #C45100 52%, #9C3F00 100%)';\n\n// Avatar constants\nexport const AVATAR_BACKGROUND = COLOR_GRADIENT;\nexport const AVATAR_COLOR = '#fff';\nexport const AVATAR_ICON_MULTIPLE = 0.62;\n",
+          "gitBlob": "ad0cb6981078a9376f8844757de57c0614bdbb1c",
+          "sha256": "5ed0a4beb073495d5a6297cc0d2fc38e136046e637669c47fd108f3a8dda660a"
+        }
+      },
+      "icons": {
+        "hopbase": {
+          "name": "HopBase",
+          "componentName": "HopBase",
+          "artworks": {
+            "icon": {
+              "monochrome": "hopbase.svg",
+              "color": "hopbase-color.svg"
+            },
+            "text": {
+              "monochrome": "hopbase-text.svg"
+            }
+          }
+        }
+      },
+      "artworkSources": {
+        "hopbase.svg": {
+          "path": "src/HopBase/components/Mono.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/HopBase/components/Mono.tsx",
+            "src/HopBase/style.ts"
+          ]
+        },
+        "hopbase-color.svg": {
+          "path": "src/HopBase/components/Color.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/HopBase/components/Color.tsx",
+            "src/HopBase/style.ts"
+          ]
+        },
+        "hopbase-text.svg": {
+          "path": "src/HopBase/components/Text.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/HopBase/components/Text.tsx",
+            "src/HopBase/style.ts"
+          ]
+        }
+      }
+    },
+    {
+      "number": 488,
+      "url": "https://github.com/lobehub/lobe-icons/pull/488",
+      "title": "✨ feat: add Amux AI brand icons",
+      "stateAtReview": "open",
+      "repository": "isboyjc/lobe-icons",
+      "commit": "2f75d948ab272ba4bf27850f673a44753053220c",
+      "files": {
+        "src/AmuxAI/components/Avatar.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconAvatar, { type IconAvatarProps } from '@/features/IconAvatar';\n\nimport { AVATAR_BACKGROUND, AVATAR_COLOR, AVATAR_ICON_MULTIPLE, TITLE } from '../style';\nimport Mono from './Mono';\n\nexport type AvatarProps = Omit<IconAvatarProps, 'Icon'>;\n\nconst Avatar = memo<AvatarProps>(({ ...rest }) => {\n  return (\n    <IconAvatar\n      Icon={Mono}\n      aria-label={TITLE}\n      background={AVATAR_BACKGROUND}\n      color={AVATAR_COLOR}\n      iconMultiple={AVATAR_ICON_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Avatar;\n",
+          "gitBlob": "1f7dbe509f03eae1f3f236f218fc2f7a2e3363e3",
+          "sha256": "a2d626a04075ef1f667afbf87818093367218154b14307c247e430169951ccdb"
+        },
+        "src/AmuxAI/components/Combine.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconCombine, { type IconCombineProps } from '@/features/IconCombine';\n\nimport { COMBINE_SPACE_MULTIPLE, COMBINE_TEXT_MULTIPLE, TITLE } from '../style';\nimport Mono from './Mono';\nimport Text from './Text';\n\nexport type CombineProps = Omit<IconCombineProps, 'Icon' | 'Text'>;\n\nconst Combine = memo<CombineProps>(({ ...rest }) => {\n  return (\n    <IconCombine\n      Icon={Mono}\n      Text={Text}\n      aria-label={TITLE}\n      spaceMultiple={COMBINE_SPACE_MULTIPLE}\n      textMultiple={COMBINE_TEXT_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Combine;\n",
+          "gitBlob": "98989adba2fd9e878ee3b948e33ced0f2d0ccc1f",
+          "sha256": "c7f207aa81966c612421bef41f1a7476230de5c25e46c750860b81929ea4f5a7"
+        },
+        "src/AmuxAI/components/Mono.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"evenodd\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M0 19.8C0 19.8 4 3 12 3C20 3 24 19.8 24 19.8Q24 21 22.8 21C18 21 17.6 13.4 12 13.4C6.4 13.4 6 21 1.2 21Q0 21 0 19.8Z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "cb802a24100c6d7cb2a7f002d4e33d9459273e57",
+          "sha256": "c63cf68deba90bb31082fb52b6d27d23430b4e344ef49f198a5f51b2a632bbac"
+        },
+        "src/AmuxAI/components/Text.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"nonzero\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 129 24\"\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M18.628 23.591q-.375-1.225-.834-2.519-.46-1.293-.903-2.587H7.7q-.443 1.294-.902 2.587-.46 1.294-.834 2.52H.449q1.328-3.813 2.52-7.047Q4.158 13.31 5.3 10.45q1.14-2.86 2.247-5.43T9.845 0h5.072q1.157 2.451 2.28 5.021 1.124 2.57 2.265 5.43 1.14 2.86 2.332 6.094t2.519 7.046ZM12.262 5.345q-.17.51-.51 1.395l-.784 2.043q-.442 1.157-.97 2.553t-1.072 2.928h6.706q-.545-1.532-1.055-2.928-.511-1.396-.97-2.553-.46-1.157-.8-2.043-.341-.885-.545-1.395m23.761 8.749q0-2.451-.63-3.473T33.233 9.6q-.477 0-.987.051-.511.051-.988.12v13.82h-5.072V6.298q.647-.17 1.515-.358t1.838-.34 1.992-.238 2.008-.085q1.94 0 3.15.493 1.208.494 1.99 1.175 1.09-.783 2.503-1.226t2.604-.442q2.145 0 3.524.595 1.378.596 2.195 1.685.817 1.09 1.124 2.588.306 1.498.306 3.336v10.11h-5.072v-9.497q0-2.451-.63-3.473T43.07 9.6q-.408 0-1.14.204-.732.205-1.209.51.239.784.307 1.652t.068 1.855v9.77h-5.073Zm33.94 8.885q-1.293.374-3.335.698-2.043.323-4.29.323-2.28 0-3.795-.613t-2.4-1.719q-.886-1.106-1.26-2.638t-.374-3.37V5.685h5.072v9.362q0 2.45.647 3.54.646 1.09 2.417 1.09.544 0 1.157-.051.613-.052 1.09-.12V5.686h5.072Zm11.03-11.847 3.541-5.447h5.243l-6.128 8.613q2.042 2.553 3.71 4.97t2.656 4.323h-5.447l-.68-1.276q-.41-.766-.92-1.6t-1.072-1.668-1.107-1.515q-.51.647-1.038 1.43t-1.004 1.583-.936 1.583-.8 1.463h-5.175q.409-.85 1.124-2.008.714-1.157 1.549-2.4.834-1.243 1.753-2.485.919-1.243 1.804-2.332-1.532-2.145-3.064-4.34l-3.03-4.34h5.481Zm34.35 12.46q-.375-1.226-.834-2.52-.46-1.293-.903-2.587h-9.191q-.443 1.294-.902 2.587-.46 1.294-.834 2.52h-5.515q1.327-3.813 2.519-7.047 1.191-3.234 2.332-6.094t2.247-5.43T106.56 0h5.072q1.157 2.451 2.28 5.021 1.124 2.57 2.265 5.43 1.14 2.86 2.332 6.094t2.519 7.046Zm-6.366-18.247q-.17.51-.511 1.395l-.783 2.043q-.443 1.157-.97 2.553-.528 1.396-1.073 2.928h6.707q-.545-1.532-1.056-2.928-.51-1.396-.97-2.553t-.8-2.043-.544-1.395M123.24 0h5.311v23.591h-5.31Z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "bcfd7598a67e82b60280fe4437d6afb5cea5b32a",
+          "sha256": "b0680f535048c542db64ff266e0cd626d715d0fbefcff6777976c6e3675e10f0"
+        },
+        "src/AmuxAI/style.ts": {
+          "content": "export const TITLE = 'Amux AI';\nexport const COMBINE_TEXT_MULTIPLE = 0.6;\nexport const COMBINE_SPACE_MULTIPLE = 0.25;\nexport const COLOR_PRIMARY = '#000';\n\n// Avatar constants (matches official /favicon.ico and /logo.png: black mark on white)\nexport const AVATAR_BACKGROUND = '#fff';\nexport const AVATAR_COLOR = '#000';\nexport const AVATAR_ICON_MULTIPLE = 0.7;\n",
+          "gitBlob": "ca29dac758d078104e0d2272bd000d14d404c79a",
+          "sha256": "859cd1f80dee16a4b906174b24c3972b0c6576f9ae0bcb3f25c1c62fd298431e"
+        }
+      },
+      "icons": {
+        "amuxai": {
+          "name": "Amux AI",
+          "componentName": "AmuxAI",
+          "artworks": {
+            "icon": {
+              "monochrome": "amuxai.svg"
+            },
+            "text": {
+              "monochrome": "amuxai-text.svg"
+            }
+          }
+        }
+      },
+      "artworkSources": {
+        "amuxai.svg": {
+          "path": "src/AmuxAI/components/Mono.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/AmuxAI/components/Mono.tsx",
+            "src/AmuxAI/style.ts"
+          ]
+        },
+        "amuxai-text.svg": {
+          "path": "src/AmuxAI/components/Text.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/AmuxAI/components/Text.tsx",
+            "src/AmuxAI/style.ts"
+          ]
+        }
+      }
+    },
+    {
+      "number": 491,
+      "url": "https://github.com/lobehub/lobe-icons/pull/491",
+      "title": "✨ feat: add Vora Compute icon and provider mapping",
+      "stateAtReview": "open",
+      "repository": "voracompute/lobe-icons",
+      "commit": "604bd47ff43e4310b55c7b15649f4a7f13e5c157",
+      "files": {
+        "src/Vora/components/Avatar.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconAvatar, { type IconAvatarProps } from '@/features/IconAvatar';\n\nimport { AVATAR_BACKGROUND, AVATAR_COLOR, AVATAR_ICON_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\n\nexport type AvatarProps = Omit<IconAvatarProps, 'Icon'>;\n\nconst Avatar = memo<AvatarProps>(({ ...rest }) => {\n  return (\n    <IconAvatar\n      Icon={Color}\n      aria-label={TITLE}\n      background={AVATAR_BACKGROUND}\n      color={AVATAR_COLOR}\n      iconMultiple={AVATAR_ICON_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Avatar;\n",
+          "gitBlob": "2fa6d4191705aa90d95726b53ef979ebb3f33174",
+          "sha256": "5c645a3c9fce1867906ea18b40a5d7d79907979b8ef793e1db0dd0d1359bd41c"
+        },
+        "src/Vora/components/Color.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"none\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M1.375 2H7.625L14.5 22H8.875L1.375 2Z\" fill=\"currentColor\" />\n      <path d=\"M22.625 2H16.375L9.5 22H14.8125L22.625 2Z\" fill=\"#2EE59D\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "c9a39fb51b241a012bd33aab65b6c9fb76655cfe",
+          "sha256": "950106a4162dbcdad752b1103de2ec57ebe7a67fffe7aa6cdfe3363a6e647c08"
+        },
+        "src/Vora/components/Combine.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconCombine, { type IconCombineProps } from '@/features/IconCombine';\n\nimport { COMBINE_SPACE_MULTIPLE, COMBINE_TEXT_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\nimport Mono from './Mono';\nimport Text from './Text';\n\nexport interface CombineProps extends Omit<IconCombineProps, 'Icon' | 'Text'> {\n  type?: 'color' | 'mono';\n}\n\nconst Combine = memo<CombineProps>(({ type = 'mono', ...rest }) => {\n  const Icon = type === 'color' ? Color : Mono;\n\n  return (\n    <IconCombine\n      Icon={Icon}\n      Text={Text}\n      aria-label={TITLE}\n      spaceMultiple={COMBINE_SPACE_MULTIPLE}\n      textMultiple={COMBINE_TEXT_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Combine;\n",
+          "gitBlob": "c8157b85de3a4257c7c1c5a114b93a01c83dfb10",
+          "sha256": "85fb788400dc6bfa76b1929747796dd5283c84b07d0caaa1f10f7cec9046182b"
+        },
+        "src/Vora/components/Mono.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"nonzero\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M1.375 2H7.625L14.5 22H8.875L1.375 2Z\" />\n      <path d=\"M22.625 2H16.375L9.5 22H14.8125L22.625 2Z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "7574da2872f76a5a557aeb7ab5a72ede02fd64c2",
+          "sha256": "087f8d5667d19c8c021342274c460e39b55ca86f29099f6aec16057ff362aa3c"
+        },
+        "src/Vora/components/Text.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"nonzero\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 142.61 24\"\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M5.65 18.7 0 3.08H3L7.38 15.51L11.75 3.08H14.75L9.09 18.7ZM20.21 18.96Q18.47 18.96 17.17 18.21Q15.87 17.45 15.15 16.07Q14.43 14.68 14.43 12.83Q14.43 10.96 15.15 9.58Q15.87 8.21 17.17 7.45Q18.47 6.69 20.21 6.69Q21.95 6.69 23.24 7.45Q24.54 8.21 25.26 9.58Q25.97 10.96 25.97 12.83Q25.97 14.68 25.26 16.07Q24.54 17.45 23.24 18.21Q21.95 18.96 20.21 18.96ZM20.21 16.68Q21.57 16.68 22.31 15.67Q23.06 14.65 23.06 12.83Q23.06 11.01 22.31 9.99Q21.57 8.97 20.21 8.97Q18.85 8.97 18.1 9.99Q17.34 11.01 17.34 12.83Q17.34 14.65 18.1 15.67Q18.85 16.68 20.21 16.68ZM27.61 18.7V6.95H30.25L30.35 10.22L30.12 10.16Q30.39 8.47 31.12 7.71Q31.85 6.95 33.12 6.95H34.21V9.36H33.11Q32.21 9.36 31.62 9.63Q31.02 9.9 30.73 10.46Q30.43 11.02 30.43 11.93V18.7ZM38.66 18.96Q36.83 18.96 35.71 18.12Q34.58 17.27 34.58 15.76Q34.58 14.23 35.53 13.38Q36.48 12.52 38.4 12.14L42.31 11.38Q42.31 10.13 41.73 9.5Q41.16 8.87 40.04 8.87Q39.02 8.87 38.43 9.34Q37.85 9.81 37.65 10.7L34.78 10.55Q35.12 8.7 36.49 7.69Q37.85 6.69 40.04 6.69Q42.55 6.69 43.84 7.95Q45.12 9.21 45.12 11.56V15.84Q45.12 16.31 45.28 16.48Q45.44 16.65 45.77 16.65H46.15V18.7Q46.02 18.74 45.72 18.77Q45.43 18.8 45.13 18.8Q44.4 18.8 43.83 18.56Q43.26 18.32 42.94 17.74Q42.62 17.17 42.62 16.16L42.88 16.32Q42.69 17.1 42.11 17.7Q41.54 18.3 40.65 18.63Q39.77 18.96 38.66 18.96ZM39.24 16.91Q40.18 16.91 40.87 16.55Q41.55 16.18 41.93 15.51Q42.31 14.85 42.31 13.96V13.3L39.26 13.91Q38.33 14.1 37.91 14.49Q37.5 14.88 37.5 15.5Q37.5 16.17 37.95 16.54Q38.41 16.91 39.24 16.91ZM58.75 19.05Q56.62 19.05 54.99 18.08Q53.36 17.1 52.44 15.28Q51.52 13.46 51.52 10.91Q51.52 8.41 52.42 6.57Q53.31 4.73 54.95 3.73Q56.59 2.73 58.78 2.73Q61.77 2.73 63.43 4.21Q65.08 5.69 65.57 8.37L62.59 8.51Q62.3 6.97 61.35 6.09Q60.41 5.22 58.78 5.22Q57.46 5.22 56.49 5.92Q55.52 6.61 55 7.89Q54.48 9.17 54.48 10.91Q54.48 12.67 55.01 13.94Q55.54 15.21 56.51 15.88Q57.47 16.56 58.77 16.56Q60.5 16.56 61.46 15.61Q62.41 14.66 62.66 12.99L65.66 13.13Q65.36 14.96 64.48 16.29Q63.6 17.61 62.16 18.33Q60.72 19.05 58.75 19.05ZM72.39 18.96Q70.66 18.96 69.35 18.21Q68.05 17.45 67.33 16.07Q66.62 14.68 66.62 12.83Q66.62 10.96 67.33 9.58Q68.05 8.21 69.35 7.45Q70.66 6.69 72.39 6.69Q74.13 6.69 75.43 7.45Q76.72 8.21 77.44 9.58Q78.16 10.96 78.16 12.83Q78.16 14.68 77.44 16.07Q76.72 17.45 75.43 18.21Q74.13 18.96 72.39 18.96ZM72.39 16.68Q73.75 16.68 74.5 15.67Q75.24 14.65 75.24 12.83Q75.24 11.01 74.5 9.99Q73.75 8.97 72.39 8.97Q71.03 8.97 70.28 9.99Q69.53 11.01 69.53 12.83Q69.53 14.65 70.28 15.67Q71.03 16.68 72.39 16.68ZM79.8 18.7V6.95H82.35L82.44 9.83L82.16 9.71Q82.37 8.76 82.87 8.08Q83.36 7.41 84.08 7.05Q84.79 6.69 85.64 6.69Q87.13 6.69 88.06 7.54Q88.99 8.39 89.24 9.86L88.85 9.86Q89.04 8.83 89.53 8.13Q90.02 7.43 90.75 7.06Q91.48 6.69 92.41 6.69Q93.64 6.69 94.51 7.2Q95.39 7.71 95.86 8.71Q96.33 9.7 96.33 11.15V18.7H93.51V11.88Q93.51 10.43 93.02 9.7Q92.54 8.98 91.51 8.98Q90.84 8.98 90.36 9.33Q89.87 9.68 89.61 10.35Q89.36 11.01 89.36 11.96V18.7H86.75V11.96Q86.75 10.52 86.31 9.75Q85.86 8.98 84.78 8.98Q84.11 8.98 83.63 9.33Q83.15 9.68 82.88 10.35Q82.61 11.03 82.61 11.96V18.7ZM98.52 22V6.95H101.21L101.27 9.45L101 9.33Q101.44 8.04 102.44 7.36Q103.44 6.69 104.78 6.69Q106.45 6.69 107.56 7.52Q108.67 8.35 109.22 9.74Q109.77 11.13 109.77 12.83Q109.77 14.51 109.21 15.91Q108.66 17.3 107.55 18.13Q106.44 18.96 104.76 18.96Q103.88 18.96 103.13 18.65Q102.37 18.34 101.83 17.77Q101.29 17.2 101.06 16.43L101.34 16.21V22ZM104.1 16.68Q105.38 16.68 106.12 15.66Q106.86 14.63 106.86 12.83Q106.86 11.02 106.12 9.99Q105.38 8.97 104.1 8.97Q103.25 8.97 102.63 9.4Q102.01 9.83 101.67 10.69Q101.34 11.55 101.34 12.83Q101.34 14.1 101.67 14.96Q102 15.82 102.62 16.25Q103.25 16.68 104.1 16.68ZM115.28 18.96Q113.48 18.96 112.45 17.79Q111.41 16.61 111.41 14.52V6.95H114.23V13.82Q114.23 15.3 114.71 15.99Q115.2 16.68 116.22 16.68Q117.36 16.68 117.99 15.92Q118.62 15.16 118.62 13.71V6.95H121.44V18.7H118.85L118.79 15.47L119.16 15.58Q118.87 17.24 117.88 18.1Q116.89 18.96 115.28 18.96ZM128.18 18.7Q126.43 18.7 125.6 17.89Q124.78 17.08 124.78 15.34V4.2H127.6V15.07Q127.6 15.89 127.95 16.21Q128.31 16.52 129.04 16.52H130.7V18.7ZM122.94 9.13V6.95H130.7V9.13ZM137.09 18.96Q135.34 18.96 134.04 18.21Q132.75 17.45 132.05 16.07Q131.34 14.68 131.34 12.83Q131.34 10.97 132.05 9.6Q132.75 8.22 134.03 7.46Q135.31 6.69 137.04 6.69Q138.71 6.69 139.97 7.44Q141.23 8.19 141.92 9.6Q142.61 11 142.61 12.98V13.61H134.26Q134.35 15.16 135.1 15.94Q135.86 16.71 137.13 16.71Q138.07 16.71 138.69 16.29Q139.31 15.87 139.56 15.1L142.44 15.28Q141.97 16.98 140.55 17.97Q139.12 18.96 137.09 18.96ZM134.26 11.72H139.69Q139.6 10.29 138.88 9.6Q138.16 8.91 137.04 8.91Q135.91 8.91 135.17 9.63Q134.43 10.35 134.26 11.72Z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "9625372f3dd1ca30ce4e493b8fe3152f36875323",
+          "sha256": "9fd9465ab3e30cab8329011ab92e98316ef5e569358c8edbc08edc2293339b8e"
+        },
+        "src/Vora/style.ts": {
+          "content": "export const TITLE = 'Vora Compute';\nexport const COMBINE_TEXT_MULTIPLE = 0.88;\nexport const COMBINE_SPACE_MULTIPLE = 0.2;\nexport const COLOR_PRIMARY = '#2EE59D';\n\n// Avatar constants\nexport const AVATAR_BACKGROUND = '#080A09';\nexport const AVATAR_COLOR = '#fff';\nexport const AVATAR_ICON_MULTIPLE = 0.64;\n",
+          "gitBlob": "f99b1a961dbc8fc758e9e2361ffaf406ff08ad72",
+          "sha256": "377c897ba48c9b5615e409263e268474873e26921294622ddde5642b76760fe4"
+        }
+      },
+      "icons": {
+        "vora": {
+          "name": "Vora Compute",
+          "componentName": "Vora",
+          "artworks": {
+            "icon": {
+              "monochrome": "vora.svg",
+              "color": "vora-color.svg"
+            },
+            "text": {
+              "monochrome": "vora-text.svg"
+            }
+          }
+        }
+      },
+      "artworkSources": {
+        "vora.svg": {
+          "path": "src/Vora/components/Mono.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/Vora/components/Mono.tsx",
+            "src/Vora/style.ts"
+          ]
+        },
+        "vora-color.svg": {
+          "path": "src/Vora/components/Color.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/Vora/components/Color.tsx",
+            "src/Vora/style.ts"
+          ]
+        },
+        "vora-text.svg": {
+          "path": "src/Vora/components/Text.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/Vora/components/Text.tsx",
+            "src/Vora/style.ts"
+          ]
+        }
+      }
+    },
+    {
+      "number": 493,
+      "url": "https://github.com/lobehub/lobe-icons/pull/493",
+      "title": "✨ feat: add SubQ brand icons",
+      "stateAtReview": "open",
+      "repository": "thirdbase1/lobe-icons",
+      "commit": "0b9edd303f52bab4bf48d330645c6317da7ec121",
+      "files": {
+        "src/SubQ/components/Avatar.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconAvatar, { type IconAvatarProps } from '@/features/IconAvatar';\n\nimport { AVATAR_BACKGROUND, AVATAR_COLOR, AVATAR_ICON_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\n\nexport type AvatarProps = Omit<IconAvatarProps, 'Icon'>;\n\nconst Avatar = memo<AvatarProps>(({ background, ...rest }) => {\n  return (\n    <IconAvatar\n      Icon={Color}\n      aria-label={TITLE}\n      background={background || AVATAR_BACKGROUND}\n      color={AVATAR_COLOR}\n      iconMultiple={AVATAR_ICON_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Avatar;\n",
+          "gitBlob": "44fbfcad43872327e5e7d5fc95db6156ed480d45",
+          "sha256": "a696dbdfdf733ff3e39b39863a6ec5dc8c594adeae9566f2ec598e9479e9e759"
+        },
+        "src/SubQ/components/Color.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M0 0h8v8h-8z\" fill=\"#FEE235\" />\n      <path d=\"M16 0h8v8h-8z\" fill=\"#2F499E\" />\n      <path d=\"M8 8h8v8h-8z\" fill=\"#888\" />\n      <path d=\"M0 16h8v8h-8z\" fill=\"#EA5324\" />\n      <path d=\"M16 16h8v8h-8z\" fill=\"#3F7D3C\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "6a31c3d09ab5503b0ac38ee6bfcb3ad297c2b37d",
+          "sha256": "ba379f006c015f5826c89664546fff2637a3bef24127c9a32117d4a50b8fc8ad"
+        },
+        "src/SubQ/components/Combine.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport IconCombine, { type IconCombineProps } from '@/features/IconCombine';\n\nimport { COMBINE_SPACE_MULTIPLE, COMBINE_TEXT_MULTIPLE, TITLE } from '../style';\nimport Color from './Color';\nimport Mono from './Mono';\nimport Text from './Text';\n\nexport interface CombineProps extends Omit<IconCombineProps, 'Icon' | 'Text'> {\n  type?: 'color' | 'mono';\n}\nconst Combine = memo<CombineProps>(({ type = 'mono', ...rest }) => {\n  const Icon = type === 'color' ? Color : Mono;\n\n  return (\n    <IconCombine\n      Icon={Icon}\n      Text={Text}\n      aria-label={TITLE}\n      spaceMultiple={COMBINE_SPACE_MULTIPLE}\n      textMultiple={COMBINE_TEXT_MULTIPLE}\n      {...rest}\n    />\n  );\n});\n\nexport default Combine;\n",
+          "gitBlob": "23910637d704d251b9942c90bbfc9c82d631211a",
+          "sha256": "9b674a7ce17ef1fda563aa759c36da91d9b25316d68a8d0ed98646637d13b896"
+        },
+        "src/SubQ/components/Mono.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"evenodd\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 24 24\"\n      width={size}\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <path d=\"M0 0h8v8h-8z\" />\n      <path d=\"M16 0h8v8h-8z\" />\n      <path d=\"M8 8h8v8h-8z\" />\n      <path d=\"M0 16h8v8h-8z\" />\n      <path d=\"M16 16h8v8h-8z\" />\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "e91b8577e6cb0328abd11de10e111c911c79137a",
+          "sha256": "dfedde75e417a9869609b8be79e87a890a3dab8e541a3556167ae4e10fc9d0a7"
+        },
+        "src/SubQ/components/Text.tsx": {
+          "content": "'use client';\n\nimport { memo } from 'react';\n\nimport type { IconType } from '@/types';\n\nimport { TITLE } from '../style';\n\nconst Icon: IconType = memo(({ size = '1em', style, ...rest }) => {\n  return (\n    <svg\n      fill=\"currentColor\"\n      fillRule=\"nonzero\"\n      height={size}\n      style={{ flex: 'none', lineHeight: 1, ...style }}\n      viewBox=\"0 0 163.20 24\"\n      xmlns=\"http://www.w3.org/2000/svg\"\n      {...rest}\n    >\n      <title>{TITLE}</title>\n      <g transform=\"translate(-50.2571 -17.5350) scale(0.28355393)\">\n        <path d=\"M218.73,95.74c-1.87-1.37-3.98-2.5-6.32-3.38-2.34-.88-4.74-1.67-7.19-2.37-2.16-.53-4.23-1.08-6.18-1.67-1.96-.58-3.7-1.29-5.22-2.11-1.52-.82-2.72-1.83-3.6-3.03-.88-1.2-1.32-2.7-1.32-4.52s.42-3.48,1.27-4.83c.85-1.35,2.08-2.38,3.68-3.11,1.61-.73,3.55-1.1,5.84-1.1s4.4.45,6.36,1.36c1.96.91,3.69,2.21,5.18,3.9,1.49,1.7,2.68,3.74,3.55,6.14h6.32v-16.4h-5.53l-.81,6.92c-.64-.95-1.28-1.9-2-2.62-1.93-1.93-4.08-3.27-6.45-4.04-2.37-.76-4.99-1.14-7.85-1.14-3.45,0-6.64.67-9.56,2.02-2.92,1.35-5.25,3.26-6.97,5.75-1.73,2.49-2.59,5.48-2.59,8.99,0,3.16.54,5.79,1.62,7.89,1.08,2.11,2.53,3.85,4.34,5.22,1.81,1.38,3.86,2.5,6.14,3.38,2.28.88,4.56,1.64,6.84,2.28,2.22.64,4.33,1.29,6.32,1.93,1.99.64,3.76,1.42,5.31,2.32,1.55.91,2.77,2.05,3.64,3.42.88,1.37,1.32,3.09,1.32,5.13,0,2.22-.48,4.07-1.45,5.53-.97,1.46-2.31,2.53-4.04,3.2-1.73.67-3.81,1.01-6.27,1.01-2.98,0-5.76-.59-8.33-1.76-2.57-1.17-4.81-2.85-6.71-5.04-1.9-2.19-3.35-4.72-4.34-7.59h-6.49v19.48h5.88l.84-8.41c.64.87,1.24,1.82,1.97,2.53,2.4,2.34,5.13,4.05,8.2,5.13,3.07,1.08,6.27,1.62,9.6,1.62,4.04,0,7.65-.75,10.84-2.24,3.19-1.49,5.7-3.64,7.54-6.45,1.84-2.81,2.77-6.17,2.77-10.09,0-3.21-.56-5.89-1.67-8.03-1.11-2.13-2.6-3.89-4.47-5.26Z\" />\n        <path d=\"M279.35,122.01c-.94-.17-1.68-.48-2.24-.92-.56-.44-.84-1.01-.84-1.71v-37.11h-18.25v4.65l1.67.17c1.99.29,3.49.67,4.52,1.14,1.02.47,1.53,1.29,1.53,2.46v22.99c-.75,1.12-1.52,2.15-2.33,3.03-1.38,1.49-2.82,2.62-4.34,3.38-1.52.76-3.16,1.14-4.91,1.14-1.64,0-2.94-.31-3.91-.92-.96-.62-1.65-1.56-2.06-2.85-.41-1.28-.61-2.92-.61-4.91v-30.27h-17.19v4.65l.96.17c1.99.29,3.44.67,4.34,1.14.91.47,1.36,1.29,1.36,2.46v22.63c0,3.28.6,5.98,1.8,8.11,1.2,2.13,2.87,3.73,5,4.78,2.13,1.05,4.61,1.58,7.41,1.58,2.34,0,4.46-.36,6.36-1.09,1.9-.73,3.64-1.81,5.22-3.25,1.32-1.2,2.57-2.72,3.77-4.43v7.9h16.32v-4.56h-.35c-1.23-.06-2.31-.18-3.25-.35Z\" />\n        <path d=\"M328.6,84.25c-3.01-1.9-6.53-2.85-10.57-2.85-2.52,0-4.71.39-6.58,1.18-1.87.79-3.61,1.99-5.22,3.6-.93.93-1.85,2.05-2.76,3.27v-27h-17.11v4.65l.88.17c1.34.23,2.42.48,3.25.75.82.26,1.43.6,1.84,1.01.41.41.61,1.02.61,1.84v56.23h6.75l2.15-7.99c1.29,1.85,2.61,3.43,4,4.65,1.52,1.34,3.22,2.35,5.09,3.02,1.87.67,4.01,1.01,6.4,1.01,4.15,0,7.79-.99,10.92-2.98,3.13-1.99,5.57-4.75,7.32-8.29,1.75-3.54,2.63-7.62,2.63-12.24s-.85-8.64-2.54-12.06c-1.7-3.42-4.05-6.08-7.06-7.98ZM326.49,111.44c-.5,2.14-1.23,3.98-2.19,5.53-.97,1.55-2.15,2.73-3.55,3.55-1.4.82-3.07,1.23-5,1.23s-3.83-.45-5.53-1.36c-1.7-.9-3.26-2.26-4.69-4.08-.71-.89-1.39-1.89-2.06-2.98v-16.81c.75-1.27,1.51-2.42,2.28-3.41,1.46-1.9,3.06-3.33,4.78-4.3,1.73-.96,3.61-1.45,5.66-1.45,1.81,0,3.41.38,4.78,1.14,1.37.76,2.51,1.89,3.42,3.38.9,1.49,1.61,3.28,2.1,5.35.5,2.08.75,4.43.75,7.06s-.25,5.02-.75,7.15Z\" />\n        <path d=\"M392.46,141.4c-1.2-.41-1.8-1.2-1.8-2.37v-57.02h-6.84l-2.27,8.04c-1.15-1.75-2.34-3.29-3.61-4.48-1.52-1.43-3.22-2.48-5.09-3.16-1.87-.67-4.04-1.01-6.49-1.01-4.1,0-7.73,1-10.92,2.98-3.19,1.99-5.66,4.75-7.41,8.29-1.75,3.54-2.63,7.65-2.63,12.33s.86,8.55,2.59,11.97c1.73,3.42,4.11,6.08,7.15,7.98,3.04,1.9,6.61,2.85,10.7,2.85,2.51,0,4.72-.39,6.62-1.18,1.9-.79,3.62-1.99,5.18-3.6.84-.87,1.67-1.89,2.5-3.01v21.12c0,.17-.35.34-1.05.48-.7.15-1.53.25-2.5.31-.97.06-1.8.09-2.5.09h-2.11v4.47h25.18v-4.47h-.18c-1.81,0-3.32-.2-4.52-.61ZM377.99,116.05c-1.43,1.93-2.98,3.36-4.65,4.3-1.67.94-3.55,1.4-5.66,1.4-1.81,0-3.42-.38-4.83-1.14-1.4-.76-2.59-1.87-3.55-3.33-.96-1.46-1.68-3.23-2.15-5.31-.47-2.08-.7-4.4-.7-6.97s.25-5.12.75-7.28c.49-2.16,1.23-4.01,2.19-5.53.97-1.52,2.16-2.7,3.6-3.55,1.43-.85,3.11-1.27,5.04-1.27s3.83.44,5.53,1.32c1.69.88,3.25,2.19,4.65,3.95.66.82,1.3,1.78,1.93,2.82v17.36c-.71,1.19-1.43,2.28-2.15,3.25Z\" />\n        <path d=\"M449,122.01c-.94-.17-1.68-.48-2.24-.92-.56-.44-.84-1.01-.84-1.71v-37.11h-18.25v4.65l1.67.17c1.99.29,3.49.67,4.52,1.14,1.02.47,1.53,1.29,1.53,2.46v22.99c-.75,1.12-1.52,2.15-2.33,3.03-1.38,1.49-2.82,2.62-4.34,3.38-1.52.76-3.16,1.14-4.91,1.14-1.64,0-2.94-.31-3.91-.92-.96-.62-1.65-1.56-2.06-2.85-.41-1.28-.61-2.92-.61-4.91v-30.27h-17.19v4.65l.96.17c1.99.29,3.44.67,4.34,1.14.91.47,1.36,1.29,1.36,2.46v22.63c0,3.28.6,5.98,1.8,8.11,1.2,2.13,2.86,3.73,5,4.78,2.13,1.05,4.61,1.58,7.41,1.58,2.34,0,4.46-.36,6.36-1.09,1.9-.73,3.64-1.81,5.22-3.25,1.32-1.2,2.57-2.72,3.77-4.43v7.9h16.32v-4.56h-.35c-1.23-.06-2.31-.18-3.25-.35Z\" />\n        <path d=\"M498.57,122.01c-.94-.17-1.68-.48-2.24-.92-.56-.44-.83-1.01-.83-1.71v-23.51c0-2.69-.45-4.96-1.36-6.8-.91-1.84-2.17-3.33-3.77-4.47-1.61-1.14-3.45-1.96-5.53-2.46-2.08-.5-4.29-.75-6.62-.75-2.87,0-5.44.31-7.72.92-2.28.61-4.21,1.35-5.79,2.19-1.58.85-2.81,1.62-3.69,2.32v9.21h9.3v-7c.19-.13.33-.29.53-.41,1.7-1.08,3.83-1.62,6.4-1.62,1.76,0,3.22.26,4.39.79,1.17.53,2.05,1.43,2.63,2.72.59,1.29.88,3.01.88,5.18v4.52c-3.83.48-7.36,1.05-10.39,1.75-3.66.85-6.71,1.9-9.17,3.16-2.46,1.26-4.3,2.78-5.53,4.56-1.23,1.78-1.84,3.88-1.84,6.27s.61,4.58,1.84,6.36c1.23,1.78,2.89,3.15,5,4.08,2.11.93,4.5,1.4,7.19,1.4,2.46,0,4.65-.41,6.58-1.23,1.93-.82,3.6-2,5-3.55.94-1.03,1.58-2.37,2.28-3.65v7.56h15.88v-4.56h-.18c-1.23-.06-2.31-.18-3.25-.35ZM480.45,121c-1.43.91-3.06,1.36-4.87,1.36-1.4,0-2.63-.28-3.68-.83-1.05-.56-1.86-1.32-2.41-2.28-.56-.97-.83-2.15-.83-3.55,0-1.23.23-2.37.7-3.42.47-1.05,1.17-1.97,2.11-2.76.94-.79,2.15-1.51,3.64-2.15,1.49-.64,3.26-1.19,5.31-1.62,1.42-.3,3.04-.56,4.74-.79v10.77c-.28.48-.53.99-.83,1.43-1.14,1.67-2.43,2.95-3.86,3.86Z\" />\n        <path d=\"M552.96,121.71c-1.17-.38-1.76-1.15-1.76-2.32v-56.93h-17.28v4.65l.88.17c1.34.23,2.46.48,3.33.75.88.26,1.52.6,1.93,1.01.41.41.61,1.02.61,1.84v17.19c-.71-.91-1.44-1.73-2.19-2.46-1.52-1.46-3.22-2.53-5.09-3.2-1.87-.67-4.04-1.01-6.49-1.01-4.1,0-7.73,1-10.92,2.98-3.19,1.99-5.66,4.75-7.41,8.29-1.75,3.54-2.63,7.65-2.63,12.33s.86,8.55,2.59,11.97c1.73,3.42,4.11,6.08,7.15,7.98,3.04,1.9,6.61,2.85,10.7,2.85,2.51,0,4.72-.41,6.62-1.23,1.9-.82,3.62-2.03,5.18-3.64,1.1-1.15,2.2-2.58,3.29-4.16v8.16h16.23v-4.56h-.18c-1.87-.06-3.39-.28-4.56-.66ZM533.88,120.35c-1.67.94-3.55,1.4-5.66,1.4-1.81,0-3.44-.38-4.87-1.14-1.43-.76-2.62-1.87-3.55-3.33-.94-1.46-1.64-3.23-2.11-5.31-.47-2.08-.7-4.4-.7-6.97s.23-5.12.7-7.28c.47-2.16,1.2-4.01,2.19-5.53.99-1.52,2.21-2.7,3.64-3.55,1.43-.85,3.11-1.27,5.04-1.27s3.83.44,5.53,1.32c1.69.88,3.25,2.21,4.65,3.99.66.84,1.3,1.81,1.93,2.87v17.26c-.71,1.19-1.43,2.28-2.15,3.25-1.43,1.93-2.98,3.36-4.65,4.3Z\" />\n        <path d=\"M591.64,81.48c-2.4,0-4.47.57-6.23,1.71-1.76,1.14-3.26,2.71-4.52,4.69-.92,1.45-1.7,3.15-2.41,4.98v-10.59h-16.14v4.65l.79.17c1.28.23,2.35.48,3.2.75.85.26,1.48.6,1.88,1.01.41.41.61,1.02.61,1.84v28.77c0,1.17-.6,1.96-1.8,2.37-1.2.41-2.74.61-4.61.61h-.09v4.47h24.92v-4.47h-1.23c-.76,0-1.67-.06-2.72-.18-1.05-.12-1.97-.35-2.76-.7-.79-.35-1.19-.94-1.19-1.75v-22.39c.23-.41.48-.94.7-1.3.76-1.23,1.61-2.22,2.54-2.98.94-.76,1.99-1.33,3.16-1.71,1.17-.38,2.48-.57,3.95-.57.58,0,1.17.03,1.75.09.59.06,1.17.13,1.76.22.58.09,1.08.22,1.49.39v-9.74c-.29-.12-.73-.2-1.32-.26-.59-.06-1.17-.09-1.75-.09Z\" />\n        <path d=\"M640.16,122.01c-.94-.17-1.68-.48-2.24-.92-.56-.44-.83-1.01-.83-1.71v-23.51c0-2.69-.45-4.96-1.36-6.8-.91-1.84-2.17-3.33-3.77-4.47-1.61-1.14-3.45-1.96-5.53-2.46-2.08-.5-4.29-.75-6.62-.75-2.87,0-5.44.31-7.72.92-2.28.61-4.21,1.35-5.79,2.19-1.58.85-2.81,1.62-3.69,2.32v9.21h9.3v-7c.19-.13.33-.29.53-.41,1.7-1.08,3.83-1.62,6.4-1.62,1.76,0,3.22.26,4.39.79,1.17.53,2.05,1.43,2.63,2.72.59,1.29.88,3.01.88,5.18v4.52c-3.83.48-7.36,1.05-10.39,1.75-3.66.85-6.71,1.9-9.17,3.16-2.46,1.26-4.3,2.78-5.53,4.56-1.23,1.78-1.84,3.88-1.84,6.27s.61,4.58,1.84,6.36c1.23,1.78,2.89,3.15,5,4.08,2.11.93,4.5,1.4,7.19,1.4,2.46,0,4.65-.41,6.58-1.23,1.93-.82,3.6-2,5-3.55.94-1.03,1.58-2.37,2.28-3.65v7.56h15.88v-4.56h-.18c-1.23-.06-2.31-.18-3.25-.35ZM622.04,121c-1.43.91-3.06,1.36-4.87,1.36-1.4,0-2.63-.28-3.68-.83-1.05-.56-1.86-1.32-2.41-2.28-.56-.97-.83-2.15-.83-3.55,0-1.23.23-2.37.7-3.42.47-1.05,1.17-1.97,2.11-2.76.94-.79,2.15-1.51,3.64-2.15,1.49-.64,3.26-1.19,5.31-1.62,1.42-.3,3.04-.56,4.74-.79v10.77c-.28.48-.53.99-.83,1.43-1.14,1.67-2.43,2.95-3.86,3.86Z\" />\n        <path d=\"M670.07,121.75c-1.58,0-2.94-.34-4.08-1.01-1.14-.67-2.02-1.75-2.63-3.25-.61-1.49-.92-3.49-.92-6.01v-23.77h12.63v-5.44h-12.63v-12.28h-9.91v8.51c0,1.11-.31,1.97-.92,2.59s-1.49,1.04-2.63,1.27c-1.14.23-2.5.35-4.08.35h-.44v5h7.46v24.04c0,4.09.76,7.31,2.28,9.65,1.52,2.34,3.52,3.99,6.01,4.96,2.49.97,5.16,1.45,8.03,1.45,1.11,0,2.15-.07,3.12-.22.97-.15,1.84-.32,2.63-.53.79-.2,1.45-.42,1.97-.66v-5.62c-.7.18-1.56.38-2.59.61-1.02.24-2.12.35-3.29.35Z\" />\n        <path d=\"M692.09,73.77c1.87,0,3.41-.54,4.61-1.62,1.2-1.08,1.8-2.56,1.8-4.43s-.6-3.25-1.8-4.3c-1.2-1.05-2.73-1.58-4.61-1.58s-3.5.53-4.7,1.58-1.8,2.49-1.8,4.3.6,3.35,1.8,4.43c1.2,1.08,2.77,1.62,4.7,1.62Z\" />\n        <path d=\"M699.5,121.84c-1.2-.41-1.8-1.2-1.8-2.37v-37.2h-17.11v4.65l.88.17c1.93.35,3.35.75,4.25,1.19.91.44,1.36,1.24,1.36,2.41v28.77c0,1.17-.6,1.96-1.8,2.37-1.2.41-2.74.61-4.61.61h-.09v4.47h23.6v-4.47h-.09c-1.87,0-3.41-.2-4.6-.61Z\" />\n        <path d=\"M748.41,112.8c-.88,1.35-1.93,2.73-3.16,4.17-1.23,1.43-2.73,2.65-4.52,3.64-1.78.99-3.88,1.49-6.27,1.49-2.22,0-4.2-.42-5.92-1.27-1.73-.85-3.17-2.03-4.34-3.55-1.17-1.52-2.06-3.36-2.68-5.53-.61-2.16-.92-4.56-.92-7.19,0-3.45.51-6.49,1.53-9.12,1.02-2.63,2.57-4.69,4.65-6.18,2.08-1.49,4.64-2.24,7.68-2.24,2.57,0,4.91.57,7.02,1.71.48.26.81.58,1.23.87v8.65h9.21v-11.23c-.76-.7-1.95-1.49-3.55-2.37-1.61-.88-3.6-1.64-5.97-2.28-2.37-.64-5.1-.96-8.2-.96-4.91,0-9.21.96-12.9,2.89-3.68,1.93-6.57,4.62-8.64,8.07-2.08,3.45-3.11,7.52-3.11,12.19s.99,8.67,2.98,12.15c1.99,3.48,4.78,6.2,8.38,8.16,3.6,1.96,7.76,2.94,12.5,2.94,3.33,0,6.21-.5,8.64-1.49,2.42-1,4.5-2.35,6.23-4.08,1.72-1.73,3.23-3.61,4.52-5.66l-4.39-3.77Z\" />\n      </g>\n    </svg>\n  );\n});\n\nexport default Icon;\n",
+          "gitBlob": "8a65e01a010a3887ca9b6c202440bfeecfa0af1b",
+          "sha256": "e85150bbd1c2cf5ed7186f5872200eda21e65a5435bcdc5257dbed84e7dd9dfe"
+        },
+        "src/SubQ/style.ts": {
+          "content": "export const TITLE = 'SubQ';\nexport const COMBINE_TEXT_MULTIPLE = 0.7;\nexport const COMBINE_SPACE_MULTIPLE = 0.2;\nexport const COLOR_PRIMARY = '#2F499E';\n\n// The mark is five brand-coloured squares on a 24x24 grid. The official avatar\n// places the colour mark full-bleed on white, so the background stays white.\nexport const AVATAR_BACKGROUND = '#fff';\nexport const AVATAR_COLOR = '#fff';\nexport const AVATAR_ICON_MULTIPLE = 0.9;\n",
+          "gitBlob": "11465800e58b80307146345f4d2162646a503a7b",
+          "sha256": "1d4f7dfc7b53496134ca980f07263649ec5d091fb6b1bd15e398f2386b6126e0"
+        }
+      },
+      "icons": {
+        "subq": {
+          "name": "SubQ",
+          "componentName": "SubQ",
+          "artworks": {
+            "icon": {
+              "monochrome": "subq.svg",
+              "color": "subq-color.svg"
+            },
+            "text": {
+              "monochrome": "subq-text.svg"
+            }
+          }
+        }
+      },
+      "artworkSources": {
+        "subq.svg": {
+          "path": "src/SubQ/components/Mono.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/SubQ/components/Mono.tsx",
+            "src/SubQ/style.ts"
+          ]
+        },
+        "subq-color.svg": {
+          "path": "src/SubQ/components/Color.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/SubQ/components/Color.tsx",
+            "src/SubQ/style.ts"
+          ]
+        },
+        "subq-text.svg": {
+          "path": "src/SubQ/components/Text.tsx",
+          "format": "tsx",
+          "sources": [
+            "src/SubQ/components/Text.tsx",
+            "src/SubQ/style.ts"
+          ]
+        }
+      }
     }
   ],
   "reviewedWithoutArtwork": [

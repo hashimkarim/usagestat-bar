@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/lobehub/lobe-icons",
-  "commit": "05260484d9f4de68f90cc87a634ae68fa4043efd",
+  "commit": "5034719d101444e1e5931831bdc1a858c9111f8a",
   "files": {
     "ace": {
       "path": "src/Ace/style.ts",
@@ -1177,6 +1177,12 @@
       "gitBlob": "e5ddc2035ae7b1d81c73fe2b567b67b8037d7385",
       "sha256": "bbad4d09631f1c0a2fc1ce33016265e43bee498901ab0811cfc82d63df4211d9",
       "content": "export const TITLE = 'LM Studio';\nexport const COMBINE_TEXT_MULTIPLE = 0.6;\nexport const COMBINE_SPACE_MULTIPLE = 0.3;\nexport const COLOR_PRIMARY = '#4338CA';\nexport const COLOR_GRADIENT = 'linear-gradient(135deg, #6C78EF, #4F14BE)';\n\n// Avatar constants\nexport const AVATAR_BACKGROUND = COLOR_GRADIENT;\nexport const AVATAR_COLOR = '#fff';\nexport const AVATAR_ICON_MULTIPLE = 0.7;\n"
+    },
+    "lobebase": {
+      "path": "src/LobeBase/style.ts",
+      "gitBlob": "19248d438e8a81856a8196e70ff0920192f001f7",
+      "sha256": "d4bb8711e6bc56144f1057bb077b20aaf20cb27dd37548beb7449c1e44f68ba8",
+      "content": "export const TITLE = 'LobeBase';\nexport const COMBINE_TEXT_MULTIPLE = 0.75;\nexport const COMBINE_SPACE_MULTIPLE = 0.25;\nexport const COLOR_PRIMARY = '#8b4dce';\n\n// Official app icons (PWA / apple-touch) place the colour mark full-bleed on white.\n// 0.85 keeps the corner tabs inside a circular Avatar crop (tightest ink is at (24, 5.2)).\nexport const AVATAR_BACKGROUND = '#fff';\nexport const AVATAR_COLOR = '#fff';\nexport const AVATAR_ICON_MULTIPLE = 0.85;\n"
     },
     "lobehub": {
       "path": "src/LobeHub/style.ts",
