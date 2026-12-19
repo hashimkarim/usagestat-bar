@@ -3,6 +3,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
+import {mergeKeys} from '../../hub.js';
 import {safeColor, panelPins} from './model.js';
 
 export const TrayPage = GObject.registerClass(
@@ -131,7 +132,10 @@ class TrayPage extends Adw.PreferencesPage {
                 if (this._syncingPins) return;
                 const keys = panelPins(this.visibleProviders, this.settings.get_strv('pinned-providers'), this.settings.get_int('provider-count'));
                 if (keys.includes(provider.key) === pin.active) return;
-                this.settings.set_strv('pinned-providers', pin.active ? [...keys, provider.key] : keys.filter(key => key !== provider.key));
+                // Pins of the other usage source stay saved.
+                this.settings.set_strv('pinned-providers', mergeKeys(this.settings.get_strv('pinned-providers'),
+                    this.visibleProviders.map(item => item.key),
+                    pin.active ? [...keys, provider.key] : keys.filter(key => key !== provider.key)));
             });
             this.pinRows.push(pin);
             this.pinsGroup.add(pin);

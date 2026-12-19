@@ -28,7 +28,8 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.DefaultBackground
     preferredRepresentation: compactRepresentation
     toolTipMainText: "UsageStat Bar"
-    toolTipSubText: snapshot.providers.filter(p => !p.parent).map(p => p.name + ": " + (p.error || p.text)).join("\n") || failure
+    toolTipSubText: [snapshot.connection || ""].concat(snapshot.providers.filter(p => !p.parent).map(p => p.name + ": " + (p.error || p.text)))
+        .filter(Boolean).join("\n") || failure || snapshot.emptyMessage || ""
 
     function quote(value) { return "'" + String(value).replace(/'/g, "'\\''") + "'" }
 
@@ -207,8 +208,8 @@ PlasmoidItem {
                     icon.width: 16
                     icon.height: 16
                     enabled: !root.snapshot.loading
-                    Accessible.name: "Refresh usage"
-                    PlasmaComponents.ToolTip.text: "Refresh usage"
+                    Accessible.name: root.snapshot.source === "hub" ? "Refresh from hub" : "Refresh usage"
+                    PlasmaComponents.ToolTip.text: Accessible.name
                     PlasmaComponents.ToolTip.visible: hovered
                     onClicked: root.call("Refresh")
                 }
@@ -348,12 +349,13 @@ PlasmoidItem {
                                 provider: modelData
                                 updatedAt: root.snapshot.updatedAt || ""
                                 refreshing: root.snapshot.loading
+                                connection: root.snapshot.connection || ""
                                 onConfigure: key => { root.call("Preferences", "(s)", [key]); root.expanded = false }
                             }
                         }
                         PlasmaComponents.Label {
                             visible: !root.activeProvider && !root.failure
-                            text: "Enable a provider in Preferences to see your usage."
+                            text: root.snapshot.emptyMessage || "Enable a provider in Preferences to see your usage."
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
                         }

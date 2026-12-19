@@ -193,21 +193,22 @@ export class DetailsWindow {
             + [...statuses].map(color => `.usagestat-details .status-${color.slice(1)} {background-color: ${color};}`).join('\n');
         if (css !== this._css) { this.css.load_from_string(css); this._css = css; }
         this.refreshButton.sensitive = !state.loading;
+        this.refreshButton.tooltip_text = state.source === 'hub' ? 'Refresh from hub' : 'Refresh usage';
         this.editButton.sensitive = !!state.active;
         this.hostWarning.visible = !!this.hostMissing;
         this.updateTabs(state);
         this.queueResize();
         const provider = state.providers.find(p => p.key === state.active);
         const sections = provider ? [provider, ...state.providers.filter(p => p.parent === provider.key)] : [];
-        const body = JSON.stringify([sections, state.loading, updatedText(state)]);
+        const body = JSON.stringify([sections, state.loading, state.connection, state.emptyMessage, updatedText(state)]);
         if (this._body === body) return;
         this._body = body;
         const position = this._active === state.active ? this.scroll.vadjustment.value : 0;
         this._active = state.active;
         for (let child = this.content.get_first_child(); child; child = this.content.get_first_child()) this.content.remove(child);
         if (!provider) {
-            this.content.append(label('Choose your providers', 'title-1'));
-            this.content.append(label('Enable a provider in Preferences. UsageStat uses the same CLI and provider configuration as the GNOME extension.'));
+            this.content.append(label(state.emptyMessage || 'Choose your providers', 'title-1'));
+            this.content.append(label(state.emptyMessage ? 'Open Preferences to choose local usage or connect to a hub.' : 'Enable a provider in Preferences. UsageStat uses the same CLI and provider configuration as the GNOME extension.'));
             this.content.append(button('Open preferences', () => this.preferences('')));
         } else {
             for (const section of sections) this.provider(section, state);
@@ -289,52 +290,62 @@ export class DetailsWindow {
         }
         inner.append(heading);
         if (!provider.parent) inner.append(label(updatedText(state), 'usage-muted'));
+        if (state.connection && !provider.parent) inner.append(label(state.connection, 'warning'));
+        for (const note of provider.notes || []) inner.append(label(note, 'usage-muted'));
         inner.append(new Gtk.Separator());
         if (provider.serviceStatus?.description && !['none', 'unknown'].includes(provider.serviceStatus.indicator))
             inner.append(label(`Service status: ${provider.serviceStatus.description}`, 'warning'));
         if (provider.error) {
             inner.append(label(provider.error, 'error'));
-            inner.append(button('Open provider setup', () => this.preferences(provider.key)));
-        } else if (provider.loading) {
+            if (!provider.hub) inner.append(button('Open provider setup', () => this.preferences(provider.key)));
+        }
+        if (provider.loading) {
             inner.append(new Gtk.Spinner({spinning: true, halign: Gtk.Align.START}));
-        } else {
-            for (const window of provider.windows) {
-                const row = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 7, margin_bottom: 4});
-                row.append(label(window.label, 'section-title'));
-                const progress = meter(window.percent, window.color);
-                progress.update_property([Gtk.AccessibleProperty.LABEL], [`${window.label}: ${window.text}`]);
-                row.append(progress);
-                const text = new Gtk.Box({spacing: 10});
-                const value = label(window.text, 'usage-value'); value.hexpand = true;
-                const reset = label(window.reset || '', 'usage-muted'); reset.xalign = 1; reset.justify = Gtk.Justification.RIGHT;
-                text.append(value); text.append(reset); row.append(text);
-                if (window.quantityText) row.append(label(window.quantityText, 'usage-muted'));
-                inner.append(row);
-            }
-            if (!provider.windows.length) inner.append(label('No quota windows reported', 'usage-muted'));
-            if (provider.pace?.stage) inner.append(label(`Pace: ${provider.pace.stage.replaceAll('_', ' ')}`));
-            if (provider.pace && !provider.pace.willLastToReset && Number(provider.pace.etaSeconds) > 0)
-                inner.append(label(`Quota may run out in ${Math.ceil(Number(provider.pace.etaSeconds) / 60)} minutes`, 'warning'));
-            for (const line of [...(provider.badges || []), ...(provider.lines || [])]) {
-                inner.append(label([line.label, line.value || line.text].filter(Boolean).join(': '), 'usage-extra'));
-                if (line.subtitle) inner.append(label(line.subtitle, 'usage-muted'));
-            }
-            if (provider.cost?.lines.length) {
-                const costs = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 7});
-                costs.append(label('Cost', 'section-title'));
-                for (const line of provider.cost.lines) {
-                    const row = new Gtk.Box({spacing: 12});
-                    const name = label(line.label, 'usage-muted'); name.hexpand = true;
-                    const value = label(`${line.moneyText} · ${line.tokensText}`, 'usage-extra');
-                    value.xalign = 1; value.justify = Gtk.Justification.RIGHT;
-                    row.append(name); row.append(value); costs.append(row);
-                }
-                inner.append(costs);
-            }
-            if (provider.credits !== null) inner.append(label(`Credits: ${provider.credits} left`, 'usage-extra'));
-            if (provider.codeReview !== null) inner.append(label(`Code review: ${Math.round(provider.codeReview)}% left`, 'usage-extra'));
+        } else if (!provider.error || provider.hub) {
+            // A hub entry keeps its costs and limits beside an error.
+            const body = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 11, opacity: provider.stale ? 0.6 : 1});
+            this.usage(body, provider);
+            inner.append(body);
         }
         this.content.append(inner);
+    }
+
+    usage(inner, provider) {
+        for (const window of provider.windows) {
+            const row = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 7, margin_bottom: 4});
+            row.append(label(window.label, 'section-title'));
+            const progress = meter(window.percent, window.color);
+            progress.update_property([Gtk.AccessibleProperty.LABEL], [`${window.label}: ${window.text}`]);
+            row.append(progress);
+            const text = new Gtk.Box({spacing: 10});
+            const value = label(window.text, 'usage-value'); value.hexpand = true;
+            const reset = label(window.reset || '', 'usage-muted'); reset.xalign = 1; reset.justify = Gtk.Justification.RIGHT;
+            text.append(value); text.append(reset); row.append(text);
+            if (window.quantityText) row.append(label(window.quantityText, 'usage-muted'));
+            inner.append(row);
+        }
+        if (!provider.windows.length && !provider.error) inner.append(label('No quota windows reported', 'usage-muted'));
+        if (provider.pace?.stage) inner.append(label(`Pace: ${provider.pace.stage.replaceAll('_', ' ')}`));
+        if (provider.pace && !provider.pace.willLastToReset && Number(provider.pace.etaSeconds) > 0)
+            inner.append(label(`Quota may run out in ${Math.ceil(Number(provider.pace.etaSeconds) / 60)} minutes`, 'warning'));
+        for (const line of [...(provider.badges || []), ...(provider.lines || [])]) {
+            inner.append(label([line.label, line.value || line.text].filter(Boolean).join(': '), 'usage-extra'));
+            if (line.subtitle) inner.append(label(line.subtitle, 'usage-muted'));
+        }
+        if (provider.cost?.lines.length) {
+            const costs = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 7});
+            costs.append(label('Cost', 'section-title'));
+            for (const line of provider.cost.lines) {
+                const row = new Gtk.Box({spacing: 12});
+                const name = label(line.label, 'usage-muted'); name.hexpand = true;
+                const value = label(`${line.moneyText} · ${line.tokensText}`, 'usage-extra');
+                value.xalign = 1; value.justify = Gtk.Justification.RIGHT;
+                row.append(name); row.append(value); costs.append(row);
+            }
+            inner.append(costs);
+        }
+        if (provider.credits !== null) inner.append(label(`Credits: ${provider.credits} left`, 'usage-extra'));
+        if (provider.codeReview !== null) inner.append(label(`Code review: ${Math.round(provider.codeReview)}% left`, 'usage-extra'));
     }
 }
 

@@ -14,3 +14,11 @@ python3 "$source_dir/platforms/linux/package.py" stage "$test_root/app"
 export USAGESTAT_BAR_SCHEMA_DIR="$test_root/app/platforms/linux/schemas"
 gjs -m "$source_dir/tests/linux/contracts.js"
 python3 "$source_dir/tests/linux/placement-test.py"
+
+# Hub mode must work where usagestat was never installed or set up.
+export XDG_CONFIG_HOME="$test_root/hub-config" XDG_CACHE_HOME="$test_root/hub-cache" HOME="$test_root/hub-home"
+export USAGESTAT_SPY_LOG="$test_root/spy.log" USAGESTAT_CLI="$test_root/bin/usagestat" PATH="$test_root/bin:$PATH"
+mkdir -p "$XDG_CONFIG_HOME" "$HOME" "$test_root/bin"
+printf '#!/bin/sh\necho "$*" >> "$USAGESTAT_SPY_LOG"\nexit 1\n' > "$test_root/bin/usagestat"
+chmod 755 "$test_root/bin/usagestat"
+timeout 90s gjs -m "$source_dir/tests/linux/hub-model.js"

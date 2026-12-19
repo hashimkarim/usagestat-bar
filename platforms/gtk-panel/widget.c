@@ -103,6 +103,8 @@ static void changed(GDBusConnection *bus, const char *sender, const char *path,
                 self->dark_vertical_path = g_strdup(json_object_has_member(state, "panelImageVerticalPng") ? json_object_get_string_member(state, "panelImageVerticalPng") : self->dark_path);
                 self->light_vertical_path = g_strdup(json_object_has_member(state, "panelImageVerticalLightPng") ? json_object_get_string_member(state, "panelImageVerticalLightPng") : self->light_path);
                 GString *tooltip = g_string_new("UsageStat");
+                const gchar *connection = json_object_get_string_member_with_default(state, "connection", "");
+                if (*connection) g_string_append_printf(tooltip, "\n%s", connection);
                 JsonArray *providers = json_object_get_array_member(state, "providers");
                 for (guint i = 0; providers && i < json_array_get_length(providers); i++) {
                     JsonObject *provider = json_array_get_object_element(providers, i);
