@@ -10,6 +10,8 @@ import Adw from 'gi://Adw';
 // Both GNOME's preferences host and the standalone Linux app use these pages.
 let _ = text => text;
 import {bundledProviderIds, findAiUsage} from './cli.js';
+import {hubEntries, hubProvider, mergeKeys, selectedSource, watchHubEntries} from './hub.js';
+import {SourcePage} from './hubPreferences.js';
 import {configPath, DEFAULT_HIDDEN_IDS, loadConfig, makeProviderInstanceId, providerBaseId, providerDisplayName, providerKey, PROVIDERS, saveConfig} from './config.js';
 
 // Settings and theme objects outlive a preferences window in the Linux service.
@@ -31,6 +33,8 @@ function closePage(page) {
     page._stopIconUpdates?.();
     page._stopIconUpdates = null;
     page._iconPicker?.close();
+    page._stopHubEntries?.();
+    page._stopHubEntries = null;
     for (const [object, id] of page._externalSignals || []) object.disconnect(id);
     page._externalSignals = [];
     for (const id of page._validationDebounceIds?.values() || []) GLib.source_remove(id);
@@ -182,6 +186,14 @@ function settingsBinary(settings) {
     return findAiUsage(settings.get_string('usagestat-cli-path')) || '';
 }
 
+// Preferences run in their own process on GNOME, so hub entries come from the
+// bar's cached list rather than from a config file.
+function cachedHubProviders(settings) {
+    const hidden = settings.get_strv('hub-hidden-entries');
+    return hubEntries(settings.get_string('hub-url'))
+        .map(entry => ({...hubProvider(entry), enabled: !hidden.includes(entry.key), windows: entry.windows}));
+}
+
 function rgbaFromHex(hex) {
     const rgba = new Gdk.RGBA();
     if (!rgba.parse(hex))
@@ -212,7 +224,13 @@ class BehaviourPage extends Adw.PreferencesPage {
         this.add(this._buildPopupGroup());
         if (!desktopPlacement && settings.settings_schema.has_key('usagestat-shortcut-toggle'))
             this.add(this._buildShortcutsGroup());
-        this.add(this._buildCliGroup());
+        if (selectedSource(settings) === 'local') {
+            this.add(this._buildCliGroup());
+        } else {
+            const icons = new Adw.PreferencesGroup({title: _('Artwork')});
+            icons.add(this._buildIconLibraryExpander());
+            this.add(icons);
+        }
     }
 
     _buildShortcutsGroup() {
@@ -599,7 +617,8 @@ class BehaviourPage extends Adw.PreferencesPage {
 
         const refreshRow = new Adw.SpinRow({
             title: _('Refresh interval'),
-            subtitle: _('Minutes between usagestat CLI refreshes'),
+            subtitle: selectedSource(this._settings) === 'local'
+                ? _('Minutes between usagestat CLI refreshes') : _('Minutes between requests to the hub'),
             adjustment: new Gtk.Adjustment({lower: 1, upper: 1440, step_increment: 1, value: this._settings.get_int('refresh-interval')}),
         });
         this._settings.bind('refresh-interval', refreshRow.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
@@ -705,8 +724,12 @@ class AppearancePage extends Adw.PreferencesPage {
         this._desktopPlacement = desktopPlacement;
         this._desktopActions = desktopActions;
         this._trayOnly = trayOnly;
-        this._config = loadConfig(settingsBinary(this._settings));
+        this._hub = selectedSource(settings) === 'hub';
         listen(this, this._settings, 'changed::panel-bar-count', () => this._renderPinnedProviders());
+        if (this._hub) {
+            listen(this, this._settings, 'changed::hub-hidden-entries', () => this._renderPinnedProviders());
+            this._stopHubEntries = watchHubEntries(() => this._renderPinnedProviders());
+        }
         this.connect('map', () => this._renderPinnedProviders());
         this.add(this._buildPanelGroup());
         this.add(this._buildIconGroup());
@@ -973,10 +996,16 @@ class AppearancePage extends Adw.PreferencesPage {
         const normalized = keys
             .filter(key => typeof key === 'string' && enabled.has(key) && !seen.has(key) && seen.add(key))
             .slice(0, this._maxPinnedProviders());
-        this._settings.set_string('panel-pinned-providers', JSON.stringify(normalized));
+        // Pins of the other source stay saved; the bar ignores unknown keys.
+        let saved = [];
+        try { saved = JSON.parse(this._settings.get_string('panel-pinned-providers')); } catch { /* Replace it. */ }
+        this._settings.set_string('panel-pinned-providers',
+            JSON.stringify(mergeKeys(Array.isArray(saved) ? saved : [], enabled, normalized)));
     }
 
     _enabledProviders() {
+        if (this._hub)
+            return cachedHubProviders(this._settings).filter(provider => provider.enabled);
         this._config = loadConfig(settingsBinary(this._settings));
         return this._config.providers.filter(provider => provider.enabled !== false && !provider.tabParent);
     }
@@ -1392,6 +1421,11 @@ class ProvidersPage extends Adw.PreferencesPage {
 
         this._settings = settings;
         this._targetProviderId = this._settings.get_string('preferences-provider') || null;
+        this._hub = selectedSource(settings) === 'hub';
+        if (this._hub) {
+            this._buildHubEntries();
+            return;
+        }
         this._config = loadConfig(settingsBinary(this._settings));
         this._validationCache = new Map();
         this._validationInFlight = new Map();
@@ -1461,6 +1495,58 @@ class ProvidersPage extends Adw.PreferencesPage {
         });
         if (this._targetProviderId)
             this._settings.set_string('preferences-provider', '');
+    }
+
+    _buildHubEntries() {
+        this._manifests = new Map();
+        this._hubGroup = new Adw.PreferencesGroup({title: _('Hub providers'),
+            description: _('Providers are set up on the hub. Choose what this computer shows.')});
+        this._hubRows = [];
+        this.add(this._hubGroup);
+        this._renderProviders(this._targetProviderId);
+        const render = () => this._renderProviders(this._expandedProviderId());
+        listen(this, this._settings, 'changed::provider-icon-style', render);
+        this._styleManager = Adw.StyleManager.get_default();
+        listen(this, this._styleManager, 'notify::dark', render);
+        this._stopHubEntries = watchHubEntries(render);
+        this._stopIconUpdates = watchProviderIcons((_status, changed) => {
+            if (!changed) return;
+            this._iconPicker?.close();
+            render();
+        });
+        if (this._targetProviderId)
+            this._settings.set_string('preferences-provider', '');
+    }
+
+    _renderHubEntries(expandedId) {
+        for (const row of this._hubRows) this._hubGroup.remove(row);
+        this._hubRows = cachedHubProviders(this._settings).map(provider => this._buildHubEntryRow(provider, expandedId));
+        if (!this._hubRows.length) {
+            this._hubRows.push(new Adw.ActionRow({title: _('No hub providers yet'),
+                subtitle: _('Connect on the Source page. Providers appear after the first reading.')}));
+        }
+        for (const row of this._hubRows) this._hubGroup.add(row);
+    }
+
+    _buildHubEntryRow(provider, expandedId) {
+        const key = providerKey(provider);
+        const row = new Adw.ExpanderRow({title: this._name(provider), use_markup: false, expanded: expandedId === key,
+            subtitle: provider.enabled ? '' : _('Hidden on this computer')});
+        row._providerKey = key;
+        row.add_prefix(this._providerIconPreview(provider, 24));
+        const shown = new Gtk.Switch({active: provider.enabled, valign: Gtk.Align.CENTER,
+            tooltip_text: _('Show on this computer')});
+        shown.connect('notify::active', () => {
+            const hidden = this._settings.get_strv('hub-hidden-entries').filter(item => item !== key);
+            this._settings.set_strv('hub-hidden-entries', shown.active ? hidden : [...hidden, key]);
+            row.subtitle = shown.active ? '' : _('Hidden on this computer');
+        });
+        row.add_suffix(shown);
+        row.add_row(this._usageTierRow(provider));
+        this._addIconRows(row, provider);
+        row.add_row(this._usageTrackersRow(provider));
+        row.add_row(this._costAndCreditsRow(provider));
+        return row;
     }
 
     _provider(id) {
@@ -1648,6 +1734,8 @@ class ProvidersPage extends Adw.PreferencesPage {
     }
 
     _save() {
+        if (this._hub)
+            return;
         this._config.providers.sort((a, b) => {
             if ((a.enabled !== false) !== (b.enabled !== false))
                 return a.enabled === false ? 1 : -1;
@@ -1657,6 +1745,10 @@ class ProvidersPage extends Adw.PreferencesPage {
     }
 
     _renderProviders(expandedId = null) {
+        if (this._hub) {
+            this._renderHubEntries(expandedId);
+            return;
+        }
         while (this._enabledList.get_first_child())
             this._enabledList.remove(this._enabledList.get_first_child());
         for (const {list} of this._disabledCategories.values()) {
@@ -1709,6 +1801,8 @@ class ProvidersPage extends Adw.PreferencesPage {
     }
 
     _expandedProviderId() {
+        if (this._hub)
+            return this._hubRows.find(row => row.expanded)?._providerKey || null;
         for (const list of [this._enabledList, ...[...this._disabledCategories.values()].filter(category => category.expander.expanded).map(category => category.list)]) {
             for (let child = list.get_first_child(); child; child = child.get_next_sibling()) {
                 const row = child.get_child?.();
@@ -1818,7 +1912,9 @@ class ProvidersPage extends Adw.PreferencesPage {
         });
         appearance.add_row(this._providerIconStyleRow(provider));
         appearance.add_row(this._providerIconSourceRow(provider));
-        appearance.add_row(this._customIconRow(provider));
+        // A custom image path is stored in the local config file.
+        if (!this._hub)
+            appearance.add_row(this._customIconRow(provider));
         row.add_row(appearance);
     }
 
@@ -2173,10 +2269,13 @@ class ProvidersPage extends Adw.PreferencesPage {
         let discovered = null;
         try {
             const windows = JSON.parse(this._settings.get_string('provider-usage-windows')) || {};
-            discovered = windows[providerKey(provider)] || windows[providerBaseId(provider)] || null;
+            discovered = windows[providerKey(provider)] || (this._hub ? null : windows[providerBaseId(provider)]) || null;
         } catch {
             discovered = null;
         }
+
+        if (this._hub)
+            discovered = {...Object.fromEntries(provider.windows.map(window => [window.id, window.label])), ...discovered};
 
         if (!discovered || typeof discovered !== 'object')
             return this._usageTierOptions(provider)
@@ -2200,6 +2299,8 @@ class ProvidersPage extends Adw.PreferencesPage {
     }
 
     _usageTierOptions(provider) {
+        if (this._hub)
+            return [['auto', _('Auto')], ['primary', _('First limit')], ...provider.windows.map(window => [window.id, window.label])];
         const fallback = [
             ['auto', _('Auto')],
             ['primary', _('Session')],
@@ -3487,16 +3588,40 @@ class MaintenancePage extends Adw.PreferencesPage {
 export function fillPreferencesWindow(window, settings, {gettext = text => text, desktopPlacement = false, desktopActions = null, trayOnly = false, extraPages = []} = {}) {
     _ = gettext;
     if (desktopPlacement) Gtk.Settings.get_for_display(window.get_display()).gtk_icon_theme_name = 'Adwaita';
-    const targetProviderId = settings.get_string('preferences-provider');
-    const providersPage = new ProvidersPage(settings);
     window.set_default_size(760, 760);
-    const pages = [new BehaviourPage(settings, () => providersPage.refreshPluginManifests(), {trayOnly, desktopPlacement}),
-        new AppearancePage(settings, desktopPlacement, desktopActions, trayOnly), ...extraPages, providersPage, new MaintenancePage(settings)];
-    for (const page of pages) window.add(page);
+    const targetProviderId = settings.get_string('preferences-provider');
+    const sourcePage = new SourcePage(settings, _);
+    let pages = [], source, providersPage;
+    const build = () => {
+        source = selectedSource(settings);
+        const local = source === 'local';
+        for (const page of pages) window.remove(page);
+        for (const page of pages) if (page !== sourcePage && !extraPages.includes(page)) closePage(page);
+        pages = [];
+        providersPage = null;
+        if (source !== 'setup') {
+            const providers = providersPage = new ProvidersPage(settings);
+            pages = [new BehaviourPage(settings, () => providers.refreshPluginManifests(), {trayOnly, desktopPlacement}),
+                new AppearancePage(settings, desktopPlacement, desktopActions, trayOnly), ...extraPages, providersPage];
+            if (local) pages.push(new MaintenancePage(settings));
+        }
+        // Existing local users keep opening on their usual first page.
+        pages[local ? 'push' : 'unshift'](sourcePage);
+        for (const page of pages) window.add(page);
+    };
+    build();
+    // Nothing local may be constructed before a source is chosen.
+    for (const key of ['usage-source', 'source-selected']) {
+        listen(sourcePage, settings, `changed::${key}`, () => {
+            if (selectedSource(settings) === source) return;
+            build();
+            window.set_visible_page(sourcePage);
+        });
+    }
     window.connect('close-request', () => {
-        for (const page of pages) closePage(page);
+        for (const page of new Set([...pages, ...extraPages, sourcePage])) closePage(page);
         return false;
     });
-    if (targetProviderId)
+    if (targetProviderId && providersPage)
         window.set_visible_page(providersPage);
 }
