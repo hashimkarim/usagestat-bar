@@ -69,14 +69,26 @@ export USAGESTAT_TEST_OUTPUT_DIR="$output_dir"
 export USAGESTAT_FIXTURE_STATE="$test_root/fixture-state.json"
 export USAGESTAT_FIXTURE_LOG="$output_dir/backend-commands.jsonl"
 unset USAGESTAT_FIXTURE_SCENARIO
-mkdir -p "$XDG_CONFIG_HOME/usagestat" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-if [[ "${USAGESTAT_TEST_INTERACTIONS:-0}" == 1 ]]; then
-    cp "$source_dir/tests/linux/interactions.toml" "$XDG_CONFIG_HOME/usagestat/config.toml"
+export USAGESTAT_TEST_CLI="$source_dir/tests/fixtures/usagestat"
+if [[ "${USAGESTAT_TEST_HUB:-0}" == 1 ]]; then
+    # Hub mode must work without usagestat: no config, and a CLI that tells on callers.
+    export USAGESTAT_TEST_SOURCE="$source_dir" USAGESTAT_SPY_LOG="$test_root/spy.log" USAGESTAT_TEST_CLI="$test_root/usagestat"
+    printf '#!/bin/sh\necho "$*" >> "$USAGESTAT_SPY_LOG"\nexit 1\n' > "$USAGESTAT_TEST_CLI"
+    chmod 755 "$USAGESTAT_TEST_CLI"
+    mkdir "$test_root/app"
+    python3 "$source_dir/platforms/linux/package.py" stage "$test_root/app"
+    export USAGESTAT_BAR_SCHEMA_DIR="$test_root/app/platforms/linux/schemas"
 else
-    cp "$source_dir/tests/fixtures/config.toml" "$XDG_CONFIG_HOME/usagestat/config.toml"
+    mkdir "$XDG_CONFIG_HOME/usagestat"
+    if [[ "${USAGESTAT_TEST_INTERACTIONS:-0}" == 1 ]]; then
+        cp "$source_dir/tests/linux/interactions.toml" "$XDG_CONFIG_HOME/usagestat/config.toml"
+    else
+        cp "$source_dir/tests/fixtures/config.toml" "$XDG_CONFIG_HOME/usagestat/config.toml"
+    fi
+    chmod 600 "$XDG_CONFIG_HOME/usagestat/config.toml"
 fi
-chmod 600 "$XDG_CONFIG_HOME/usagestat/config.toml"
 printf '%s\n' '{"scenario":"normal"}' > "$USAGESTAT_FIXTURE_STATE"
 
 app_dir="$XDG_DATA_HOME/gnome-shell/extensions/usagestat-bar@hashimkarim"
@@ -90,7 +102,9 @@ else
 fi
 unzip -q "$test_root/extension.zip" -d "$app_dir"
 cp "$source_dir/tests/gnome-driver/"* "$driver_dir/"
-cp "$source_dir/tests/assert.js" "$driver_dir/"
+cp "$source_dir/tests/assert.js" "$source_dir/tests/hub-fixture.js" "$driver_dir/"
+mkdir -p "$driver_dir/fixtures/hub"
+cp "$source_dir/tests/fixtures/hub/snapshot.json" "$driver_dir/fixtures/hub/"
 "$desktop_bin/glib-compile-schemas" --strict "$app_dir/schemas"
 export GSETTINGS_SCHEMA_DIR="$app_dir/schemas"
 
@@ -120,7 +134,7 @@ if [[ "$mode" == --interactive ]]; then
 fi
 session_command=(dbus-run-session -- bash -s -- "$source_dir" "$mode")
 if [[ "$mode" == --check ]]; then
-    session_command=(timeout --kill-after=5s 100s "${session_command[@]}")
+    session_command=(timeout --kill-after=5s 160s "${session_command[@]}")
 fi
 session_status=0
 "${session_command[@]}" > "$output_dir/session.log" 2>&1 <<'SESSION' || session_status=$?
@@ -130,7 +144,7 @@ mode="$2"
 uuid=usagestat-bar@hashimkarim
 schema=org.gnome.shell.extensions.usagestat-bar
 gsettings() { "$USAGESTAT_GSETTINGS" "$@"; }
-gsettings set "$schema" usagestat-cli-path "$source_dir/tests/fixtures/usagestat"
+gsettings set "$schema" usagestat-cli-path "$USAGESTAT_TEST_CLI"
 gsettings set "$schema" refresh-interval 0
 gsettings set org.gnome.shell disable-user-extensions false
 gsettings set org.gnome.desktop.interface enable-animations false
@@ -164,7 +178,7 @@ trap 'exit 143' TERM
 if [[ "$mode" == --interactive ]]; then
     wait "$shell_pid"
 else
-    for _ in $(seq 1 360); do
+    for _ in $(seq 1 600); do
         if [[ -f "$USAGESTAT_TEST_OUTPUT_DIR/result.json" ]]; then
             exit 0
         fi
