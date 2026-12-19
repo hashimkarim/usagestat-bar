@@ -303,6 +303,10 @@ export function normalizeBackendSnapshot(snapshot, fallbackProviderId, {hub = fa
         providerCost: snapshot.providerCost || snapshot.usage?.providerCost || null,
     };
 
+    if (hub) {
+        for (const tier of ['primary', 'secondary', 'tertiary', 'quaternary']) delete usage[tier];
+        usage.resetWindows = [...new Set(resetWindows)];
+    }
     for (const [index, tier] of ['primary', 'secondary', 'tertiary', 'quaternary'].entries()) {
         if (progress[index])
             usage[tier] = progress[index].window;
@@ -318,7 +322,7 @@ export function normalizeBackendSnapshot(snapshot, fallbackProviderId, {hub = fa
         plan: snapshot.plan || null,
         usage,
         rawMetrics: snapshot.metrics,
-        ...(hub ? {resetWindows: [...new Set(resetWindows)]} : {}),
+        ...(hub ? {resetWindows: usage.resetWindows} : {}),
         pace: hub && resetWindows.length ? null : snapshot.pace || null,
         statusPageUrl: snapshot.statusPageUrl || null,
         dashboardUrl: snapshot.usageDashboardUrl || snapshot.dashboardUrl || null,
