@@ -126,6 +126,10 @@ export function hubReadings(document, now = Date.now()) {
             hub: true, stale, machines: entry.machines.map(id => machineNames.get(id) || id),
             dashboardUrl: httpsUrl(entry.usageDashboardUrl), statusPageUrl: httpsUrl(entry.statusPageUrl),
         };
+        // The state already says what went wrong; keep only the provider's own words.
+        if (snapshot.source === 'error') snapshot.source = null;
+        snapshot.usage.badges = snapshot.usage.badges.map(badge => badge.text?.startsWith(`${entry.snapshot.state}: `)
+            ? {...badge, text: badge.text.slice(entry.snapshot.state.length + 2)} : badge);
         snapshot.usage.costSummary = normalizeCostSummary(document.costs[entry.providerId], {hub: true, now});
         return {...entry, stale, snapshot};
     });

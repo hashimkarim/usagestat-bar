@@ -40,6 +40,8 @@ run(app, async () => {
         show('codex'); says('≥');
         await ask('shot', `hub-22-window-uncertain-${theme}`);
         show('openrouter'); says('Sign in on the hub or reporting machine');
+        says('Add an API key');
+        assert(!text().some(line => ['auto', 'error'].includes(line) || line.includes('missing-auth')), 'An internal code is shown');
         assert(!all(details.window).some(w => w instanceof Gtk.Button && w.label === 'Open provider setup'), 'Local setup was offered');
         show('claude');
         await ask('status', 503);

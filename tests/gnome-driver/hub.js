@@ -65,6 +65,8 @@ export async function runHub(driver) {
         says('Old reading');
         await show('openrouter', 'hub-05-missing-login');
         says('Sign in on the hub or reporting machine');
+        says('Add an API key');
+        assert(!popup().some(line => line === 'error' || line.includes('missing-auth')), 'An internal code is shown');
         assert(!popup().includes('Open Setup'), 'Local setup was offered');
     });
     await check('failures keep the numbers', async () => {
@@ -88,6 +90,21 @@ export async function runHub(driver) {
         metric.used = 80;
         await app._refresh(); await app._refresh();
         equal(count(), 1);
+        // Neither the first reading after a source switch nor an old one alerts.
+        app._settings.set_boolean('source-selected', false);
+        app._settings.set_string('usage-source', 'local');
+        equal(app._source, 'setup');
+        app._settings.set_string('usage-source', 'hub');
+        app._settings.set_boolean('source-selected', true);
+        await driver._until(() => app._visibleProviders.length === 5, 'entries after the switch');
+        await app._refresh();
+        equal(count(), 1);
+        metric.used = 42;
+        await app._refresh();
+        metric.used = 80; hub.body.providers[0].stale = true;
+        await app._refresh();
+        equal(count(), 1);
+        hub.body.providers[0].stale = false;
         metric.used = 42;
         await app._refresh();
         app._settings.reset('usage-thresholds');

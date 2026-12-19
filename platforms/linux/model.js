@@ -311,7 +311,7 @@ export class Model {
                 used, percent: used === null ? null : shown(used, mode), text: error ? 'Error' : used === null ? '—' : percentText(used, mode),
                 threshold: used === null ? null : thresholdAt(used, list),
                 color: safeColor(thresholdAt(used, list)?.color || settings.get_string('accent-color')),
-                error, loading: loading && !snapshot && !error, source: snapshot?.source || config.source || 'auto',
+                error, loading: loading && !snapshot && !error, source: hub ? snapshot.source || '' : snapshot?.source || config.source || 'auto',
                 statusColor: statusColor(error, loading && !snapshot, snapshot?.status),
                 plan: usage.plan || snapshot?.plan || '', updatedAt: usage.updatedAt || '', serviceStatus: snapshot?.status || null,
                 windows: windows(usage).filter(w => !hidden.includes(w.id)).map(w => ({...w, label: windowLabel(w),
