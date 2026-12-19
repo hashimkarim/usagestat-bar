@@ -12,9 +12,11 @@ import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/ex
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {fetchProviderManifests, fetchProviderUsage, findAiUsage} from './cli.js';
+import {HubSource, hubNotes, hubProvider, httpsUrl, selectedSource} from './hub.js';
 import {configPath, enabledProviders, loadConfig, PROVIDER_NAMES, providerBaseId, providerDisplayName, providerKey} from './config.js';
 
 const TIERS = ['primary', 'secondary', 'tertiary', 'quaternary'];
+const STALE_OPACITY = 140;
 const PANEL_COMPONENTS = ['bar', 'percent', 'logo', 'text'];
 const DEFAULT_THRESHOLDS = [
     {id: 'warning', label: 'Warning', percent: 75, color: '#f6d32d', notify: false},
@@ -27,6 +29,7 @@ const EXTENSION_DIR = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.u
 export default class AIUsageBarExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
+        this._hub = new HubSource(this._settings, received => this._hubChanged(received));
         this._signals = [];
         this._widgetSignals = [];
         this._usage = new Map();
@@ -114,6 +117,7 @@ export default class AIUsageBarExtension extends Extension {
         }
 
         for (const key of [
+            'usage-source', 'hub-url', 'source-selected', 'hub-hidden-entries',
             'refresh-interval',
             'display-mode',
             'panel-components',
@@ -154,6 +158,7 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     disable() {
+        this._hub.dispose();
         this._stopIconUpdates?.();
         this._stopIconUpdates = null;
         for (const name of this._shortcutNames || []) Main.wm.removeKeybinding(name);
@@ -293,6 +298,18 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     _onSettingsChanged(key) {
+        if (key === 'hub-url' && this._source === 'hub'
+            || ['usage-source', 'source-selected'].includes(key) && selectedSource(this._settings) !== this._source) {
+            this._cancellable.cancel();
+            this._cancellable = new Gio.Cancellable();
+            this._hub.reset();
+            for (const map of [this._usage, this._errors, this._thresholdStates, this._manifests])
+                map.clear();
+            this._loading = false;
+            this._lastRefreshAt = null;
+            this._loadProviders();
+            this._refresh();
+        }
         if (key === 'panel-position' || key === 'panel-index')
             this._attachIndicator();
         if (key === 'refresh-interval')
@@ -337,6 +354,14 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     _loadProviders() {
+        this._source = selectedSource(this._settings);
+        if (this._source !== 'local') {
+            const entries = this._source === 'hub' ? this._hub.entries() : [];
+            this._providers = this._visibleProviders = entries.map(hubProvider);
+            this._usage = new Map(entries.map(entry => [entry.key, entry.snapshot]));
+            this._chooseActive();
+            return;
+        }
         const binary = findAiUsage(this._settings.get_string('usagestat-cli-path')) || '';
         this._config = loadConfig(binary);
         this._providers = enabledProviders(this._config);
@@ -345,6 +370,10 @@ export default class AIUsageBarExtension extends Extension {
             this._providers = [];
         if (!this._visibleProviders.length)
             this._visibleProviders = [];
+        this._chooseActive();
+    }
+
+    _chooseActive() {
         if (!this._activeId || !this._visibleProviders.some(provider => providerKey(provider) === this._activeId)) {
             const pinned = this._pinnedProviderKeys();
             this._activeId = pinned[0] || (this._visibleProviders[0] ? providerKey(this._visibleProviders[0]) : null);
@@ -364,12 +393,20 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     async _refresh(forceReload = false) {
+        if (this._source === 'setup')
+            return;
+        if (this._source === 'hub') {
+            const done = this._hub.refresh();
+            this._title.set_text(_('Refreshing...'));
+            return done;
+        }
         if (this._loading)
             return;
 
         if (forceReload)
             this._loadProviders();
 
+        const cancellable = this._cancellable;
         this._loading = true;
         this._title.set_text(_('Refreshing...'));
         this._render();
@@ -377,14 +414,15 @@ export default class AIUsageBarExtension extends Extension {
         try {
             await this._loadProviderManifests();
             for (const provider of this._providers) {
-                if (!this._cancellable || this._cancellable.is_cancelled())
+                if (cancellable.is_cancelled())
                     break;
                 try {
-                    const data = await fetchProviderUsage(provider, this._cancellable, {
+                    const data = await fetchProviderUsage(provider, cancellable, {
                         cliPath: this._settings.get_string('usagestat-cli-path'),
                         pluginDir: this._settings.get_string('usagestat-plugin-dir'),
                         configFile: configPath(findAiUsage(this._settings.get_string('usagestat-cli-path')) || ''),
                     });
+                    if (cancellable.is_cancelled()) break;
                     const key = providerKey(provider);
                     this._usage.set(key, data);
                     this._errors.delete(key);
@@ -392,19 +430,36 @@ export default class AIUsageBarExtension extends Extension {
                     this._maybeNotifyThreshold(key, data);
                     this._render();
                 } catch (error) {
-                    if (!this._cancellable || this._cancellable.is_cancelled())
+                    if (cancellable.is_cancelled())
                         break;
                     this._errors.set(providerKey(provider), error.message || String(error));
                     this._render();
                 }
             }
         } finally {
-            this._loading = false;
-            this._lastRefreshAt = new Date();
-            if (this._title)
-                this._title.set_text(_('UsageStat Bar'));
-            this._render();
+            // Switching source replaces the cancellable and starts its own run.
+            if (cancellable === this._cancellable) {
+                this._loading = false;
+                this._lastRefreshAt = new Date();
+                if (this._title)
+                    this._title.set_text(_('UsageStat Bar'));
+                this._render();
+            }
         }
+    }
+
+    _hubChanged(received) {
+        this._loadProviders();
+        for (const entry of received || []) {
+            this._rememberUsageWindows(entry.key, entry.snapshot);
+            if (!entry.stale && !entry.snapshot.resetWindows.length)
+                this._maybeNotifyThreshold(entry.key, entry.snapshot);
+        }
+        if (!this._hub.loading) {
+            this._lastRefreshAt = new Date();
+            this._title.set_text(_('UsageStat Bar'));
+        }
+        this._render();
     }
 
     async _loadProviderManifests() {
@@ -465,8 +520,10 @@ export default class AIUsageBarExtension extends Extension {
 
         if (!this._visibleProviders.length) {
             this._renderMessage(
-                _('No providers enabled'),
-                _('Enable providers in preferences or edit ~/.config/usagestat/config.toml.'),
+                this._source === 'hub' ? this._hub.emptyText()
+                    : this._source === 'setup' ? _('Choose a usage source') : _('No providers enabled'),
+                this._source === 'local' ? _('Enable providers in preferences or edit ~/.config/usagestat/config.toml.')
+                    : _('Open preferences to choose local usage or connect to a hub.'),
             );
             return;
         }
@@ -474,7 +531,7 @@ export default class AIUsageBarExtension extends Extension {
         for (const provider of this._visibleProviders)
             this._addProviderSwitch(provider);
 
-        if (!findAiUsage(this._settings.get_string('usagestat-cli-path')) && this._providerNeedsCli(this._activeProviderConfig())) {
+        if (this._source === 'local' && !findAiUsage(this._settings.get_string('usagestat-cli-path')) && this._providerNeedsCli(this._activeProviderConfig())) {
             this._renderMessage(
                 _('usagestat CLI not found'),
                 _('Install usagestat, add it to PATH, or set USAGESTAT_CLI before GNOME Shell starts.'),
@@ -706,7 +763,19 @@ export default class AIUsageBarExtension extends Extension {
             const snap = providerId ? this._usage.get(providerId) : snapshot;
             if (!providerId)
                 continue;
-            this._panelBox.add_child(buildProviderBox(providerId, snap));
+            const providerBox = buildProviderBox(providerId, snap);
+            if (snap?.stale)
+                providerBox.opacity = STALE_OPACITY;
+            this._panelBox.add_child(providerBox);
+        }
+        // Without entries the panel still needs something to click.
+        if (this._source !== 'local' && !this._panelBox.get_n_children()) {
+            this._panelBox.add_child(new St.Icon({
+                icon_name: 'network-server-symbolic',
+                icon_size: this._panelIconHeight(16),
+                style_class: 'usagestat-panel-icon',
+                style: `color: ${neutralColor};`,
+            }));
         }
 
         return;
@@ -781,17 +850,21 @@ export default class AIUsageBarExtension extends Extension {
             return;
         }
 
+        if (snapshot.hub)
+            this._renderHubNotes(snapshot);
         const snapshotError = this._snapshotErrorMessage(snapshot);
         if (snapshotError) {
             this._renderProviderError(providerId, snapshotError);
-            return;
+            if (!snapshot.hub)
+                return;
         }
 
         const usage = snapshot.usage || {};
+        const usageStart = this._content.get_n_children();
 
         for (const tier of TIERS) {
             const window = usage[tier];
-            if (window && window.usedPercent !== undefined && this._usageWindowVisible(providerId, tier))
+            if (window && window.usedPercent !== undefined && this._usageWindowVisible(providerId, window.id || tier))
                 this._renderUsageWindow(this._windowLabel(tier, window), window);
         }
 
@@ -815,8 +888,21 @@ export default class AIUsageBarExtension extends Extension {
         if (snapshot.openaiDashboard?.codeReviewRemainingPercent !== undefined && this._usageWindowVisible(providerId, 'codeReview'))
             this._renderCreditLine(_('Code review: %s%% left').format(Math.round(snapshot.openaiDashboard.codeReviewRemainingPercent)));
 
+        if (snapshot.stale) {
+            for (const child of this._content.get_children().slice(usageStart))
+                child.opacity = STALE_OPACITY;
+        }
+
         for (const child of this._childProviders(providerId))
             this._renderChildProvider(child);
+    }
+
+    _renderHubNotes(snapshot) {
+        const connection = this._hub.connectionText();
+        if (connection)
+            this._content.add_child(this._wrappedLabel(connection, 'usagestat-hub-warning'));
+        for (const note of hubNotes(snapshot))
+            this._content.add_child(this._wrappedLabel(note, 'usagestat-muted'));
     }
 
     _renderChildProvider(provider) {
@@ -1209,8 +1295,8 @@ export default class AIUsageBarExtension extends Extension {
             }));
             lineBox.add_child(new St.Label({
                 text: _('%s · %s tokens').format(
-                    this._formatMoney(Number(line.cost) || 0, line.currency || summary.currency),
-                    this._formatCompactNumber(Number(line.tokens) || 0),
+                    (line.costKnown === false ? '≥ ' : '') + this._formatMoney(Number(line.cost) || 0, line.currency || summary.currency),
+                    (line.tokensKnown === false ? '≥ ' : '') + this._formatCompactNumber(Number(line.tokens) || 0),
                 ),
                 style_class: 'usagestat-credits',
             }));
@@ -1277,6 +1363,8 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     _openUri(uri) {
+        if (this._source === 'hub' && !httpsUrl(uri))
+            return;
         try {
             Gio.app_info_launch_default_for_uri(uri, null);
         } catch (error) {
@@ -1293,7 +1381,7 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     _renderProviderError(providerId, error) {
-        if (!this._isProviderSetupError(providerId, error)) {
+        if (this._source === 'hub' || !this._isProviderSetupError(providerId, error)) {
             this._content.add_child(this._wrappedLabel(error, 'usagestat-message-body'));
             return;
         }
@@ -1333,6 +1421,8 @@ export default class AIUsageBarExtension extends Extension {
     _snapshotErrorMessage(snapshot) {
         if (!snapshot)
             return '';
+        if (snapshot.hub)
+            return snapshot.error;
         const errorBadge = (snapshot.usage?.badges || []).find(badge => {
             const label = String(badge.label || '').toLowerCase();
             const color = String(badge.color || '').toLowerCase();
@@ -1393,11 +1483,18 @@ export default class AIUsageBarExtension extends Extension {
             return this._automaticPanelWindow(usage, resolvedId);
         if (tier === 'extraUsage')
             return this._providerCostWindow(usage.providerCost) || usage.primary || usage.secondary || null;
+        const stable = TIERS.map(id => usage[id]).find(window => window?.id === tier);
+        if (stable)
+            return stable;
         const extra = (usage.extraRateWindows || []).find(item => (item.id || item.title) === tier);
         if (extra?.window?.usedPercent !== undefined)
             return extra.window;
-        if (TIERS.includes(tier) && usage[tier]?.usedPercent !== undefined)
+        if (TIERS.includes(tier) && usage[tier]?.usedPercent !== undefined
+            && this._usageWindowVisible(resolvedId, usage[tier].id || tier))
             return usage[tier];
+        // A chosen limit that just reset must not be replaced by another one.
+        if (usage.resetWindows?.length && tier !== 'auto' && !TIERS.includes(tier))
+            return null;
         return this._automaticPanelWindow(usage, resolvedId);
     }
 
@@ -1409,7 +1506,7 @@ export default class AIUsageBarExtension extends Extension {
         const windows = [];
         for (const tier of TIERS) {
             const window = usage[tier];
-            if (window && window.usedPercent !== undefined && this._usageWindowVisible(providerId, tier))
+            if (window && window.usedPercent !== undefined && this._usageWindowVisible(providerId, window.id || tier))
                 windows.push(window);
         }
         for (const namedWindow of usage.extraRateWindows || []) {
@@ -1435,7 +1532,7 @@ export default class AIUsageBarExtension extends Extension {
 
         const values = TIERS
             .map(tier => usage[tier])
-            .filter((window, index) => window && window.usedPercent !== undefined && this._usageWindowVisible(providerId, TIERS[index]))
+            .filter((window, index) => window && window.usedPercent !== undefined && this._usageWindowVisible(providerId, window.id || TIERS[index]))
             .map(window => ({
                 ...window,
                 usedPercent: Math.max(0, Math.min(100, Number(window.usedPercent) || 0)),
@@ -1547,7 +1644,7 @@ export default class AIUsageBarExtension extends Extension {
         for (const tier of TIERS) {
             const window = usage[tier];
             if (window && window.usedPercent !== undefined)
-                windows[tier] = this._windowLabel(tier, window);
+                windows[window.id || tier] = this._windowLabel(tier, window);
         }
         for (const namedWindow of usage.extraRateWindows || []) {
             const id = namedWindow.id || namedWindow.title;
@@ -1583,6 +1680,8 @@ export default class AIUsageBarExtension extends Extension {
             allWindows = {};
         }
 
+        if (usage.resetWindows?.length)
+            Object.assign(windows, {...allWindows[providerId], ...windows});
         const next = {...allWindows, [providerId]: windows};
         const current = JSON.stringify(allWindows[providerId] || {});
         const incoming = JSON.stringify(windows);
@@ -1647,7 +1746,7 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     _costSummaryHasData(summary) {
-        return (summary?.lines || []).some(line => Number(line?.cost) > 0 || Number(line?.tokens) > 0);
+        return (summary?.lines || []).some(line => line.costKnown !== undefined || Number(line?.cost) > 0 || Number(line?.tokens) > 0);
     }
 
     _panelUsageTier(providerId) {

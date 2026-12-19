@@ -201,6 +201,11 @@
   font-size: 12px;
 }
 
+.usagestat-hub-warning {
+  color: #f6d32d;
+  font-size: 12px;
+}
+
 .usagestat-provider-meta {
   spacing: 8px;
 }
