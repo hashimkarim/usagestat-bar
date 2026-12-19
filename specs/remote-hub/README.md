@@ -258,6 +258,7 @@ snapshot fields or outstanding contract changes are needed.
 | `USAGESTAT_TEST_HUB=1 bash tests/gnome-session.sh` | Real GNOME popup, alerts and preferences; GTK preferences and details window |
 | `bash tests/gnome-session.sh` | Local mode is unchanged |
 | `bash tests/package.sh` | Archive contents |
+| `python3 tests/linux/system-package.py` | Distribution staging |
 
 The companion also read a real hub daemon running in temporary folders, and kept
 its numbers after the token was removed and after the daemon stopped.
@@ -269,4 +270,7 @@ Left before release:
   their changes are untested in the host.
 - Follow the backend guide with a real HTTPS proxy and a second computer.
 - Known display limits, also in local mode: popup tab meters fill by use while the
-  main meters follow the chosen meaning; long account names are cut in tabs.
+  main meters follow the chosen meaning; long account names are cut in tabs. In the
+  GTK window the dashboard icon is missing from Adwaita's theme, and tab icons keep the old
+  colour until the next update after a light/dark switch.
+- An old reading keeps its green service dot and states its age twice.
