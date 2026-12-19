@@ -1,6 +1,6 @@
 # Remote hub source
 
-Status: implementation approved, 2026-12-19. Work in progress in an isolated checkout.
+Status: implemented on a branch, 2026-12-19. Not released: the daemon release comes first.
 
 A computer with only UsageStat Bar installed can display usage held by a hub.
 The same client handles hub-owned logins and readings combined from reporting
@@ -10,9 +10,7 @@ The backend [overview](../../../usagestat/specs/remote-hub/README.md),
 [wire contract](../../../usagestat/specs/remote-hub/contract.md),
 [bar slice](../../../usagestat/specs/remote-hub/slices/03-bar-hub-mode.md) and
 [snapshot fixture](../../../usagestat/specs/remote-hub/fixtures/snapshot.json)
-are authoritative. These sibling-repository links currently reference uncommitted
-files; coordinate a committed contract revision before implementation acceptance.
-Do not duplicate the wire schema here.
+are authoritative. Do not duplicate the wire schema here.
 
 ## Scope and assumptions
 
@@ -245,17 +243,30 @@ snapshot fields or outstanding contract changes are needed.
 5. Token storage follows XDG_CONFIG_HOME and binds credentials to the address;
    first-run source selection precedes local config creation. Separate-process
    preferences use non-secret entry metadata and token changes take effect at once.
+6. The hub always sends `state`. A missing or unknown `state` counts as `ready`.
+   `no-data` and `unsupported` are neutral messages, not errors.
 
-## Next agent
+## Evidence and what is left
 
-Implementation is approved. Only the opt-in normalization groundwork from slice 3
-is implemented: stable IDs, expiry and reset labels, billing text preservation,
-UTC dates and cost completeness. Neither engine consumes hub data yet. All six
-slices remain open; start with source selection and transport, then integrate the
-normalizer and finish preferences, renderers, packaging and live UI acceptance.
+`hub.js` owns the source choice, transport, validation and retained readings;
+`hubPreferences.js` is the Source page. Both refresh loops consume them.
 
-Evidence from this isolated checkout: `bash tests/run.sh` and
-`TZ=America/Los_Angeles gjs -m tests/hub-normalization.js` succeeded. The latter
-uses the authoritative fixture copied into `tests/fixtures/hub/snapshot.json`.
-No live UI, transport, Linux suite or package checks have been run. No backend or
-original-workspace files were changed. No contract blocker was found.
+| Command | Covers |
+|---|---|
+| `bash tests/run.sh` | Transport, every response state, normalization |
+| `bash tests/linux/run.sh` | Companion model in an empty home with a CLI spy |
+| `USAGESTAT_TEST_HUB=1 bash tests/gnome-session.sh` | Real GNOME popup, alerts and preferences; GTK preferences and details window |
+| `bash tests/gnome-session.sh` | Local mode is unchanged |
+| `bash tests/package.sh` | Archive contents |
+
+The companion also read a real hub daemon running in temporary folders, and kept
+its numbers after the token was removed and after the daemon stopped.
+
+Left before release:
+
+- Hub mode has not run inside a third-party panel. Plasma, Cinnamon, XFCE, MATE,
+  Budgie, LXQt, COSMIC, Waybar, Polybar and tray hosts consume the companion's view;
+  their changes are untested in the host.
+- Follow the backend guide with a real HTTPS proxy and a second computer.
+- Known display limits, also in local mode: popup tab meters fill by use while the
+  main meters follow the chosen meaning; long account names are cut in tabs.
