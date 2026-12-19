@@ -242,24 +242,30 @@ export function parseUsageJson(stdout, sourceName) {
     }
 }
 
-export function normalizeBackendSnapshot(snapshot, fallbackProviderId) {
+export function normalizeBackendSnapshot(snapshot, fallbackProviderId, {hub = false, now = Date.now()} = {}) {
     if (!Array.isArray(snapshot?.metrics))
         return snapshot;
 
     const progress = [];
     const extraTextLines = [];
     const badges = [];
+    const resetWindows = [...(snapshot.resetWindows || [])];
 
     for (const metric of snapshot.metrics) {
         if (metric?.type === 'progress') {
+            if (hub && metric.resetsAt && Date.parse(metric.resetsAt) <= now) {
+                resetWindows.push(metric.label);
+                continue;
+            }
             const used = Number(metric.used) || 0;
             const limit = Number(metric.limit) || 0;
             if (limit <= 0)
                 continue;
             progress.push({
-                id: metric.label || `metric-${progress.length + 1}`,
+                id: hub ? metric.id : metric.label || `metric-${progress.length + 1}`,
                 title: metric.label || null,
                 window: {
+                    ...(hub ? {id: metric.id} : {}),
                     label: metric.label || null,
                     usedPercent: Math.max(0, Math.min(100, used / limit * 100)),
                     used,
@@ -270,7 +276,7 @@ export function normalizeBackendSnapshot(snapshot, fallbackProviderId) {
                 },
             });
         } else if (metric?.type === 'text') {
-            if (isCostTextMetric(metric))
+            if (!hub && isCostTextMetric(metric))
                 continue;
             extraTextLines.push({
                 label: metric.label || '',
@@ -312,13 +318,14 @@ export function normalizeBackendSnapshot(snapshot, fallbackProviderId) {
         plan: snapshot.plan || null,
         usage,
         rawMetrics: snapshot.metrics,
-        pace: snapshot.pace || null,
+        ...(hub ? {resetWindows: [...new Set(resetWindows)]} : {}),
+        pace: hub && resetWindows.length ? null : snapshot.pace || null,
         statusPageUrl: snapshot.statusPageUrl || null,
         dashboardUrl: snapshot.usageDashboardUrl || snapshot.dashboardUrl || null,
     };
 }
 
-export function normalizeCostSummary(summary) {
+export function normalizeCostSummary(summary, {hub = false, now = Date.now()} = {}) {
     if (!summary || typeof summary !== 'object')
         return null;
 
@@ -329,18 +336,18 @@ export function normalizeCostSummary(summary) {
         .map(day => [normalizeCostDate(day.date), day])
         .filter(([date]) => date));
 
-    const today = localDateString(0);
-    const yesterday = localDateString(-1);
+    const today = hub ? new Date(now).toISOString().slice(0, 10) : localDateString(0);
+    const yesterday = hub ? new Date(now - 86400000).toISOString().slice(0, 10) : localDateString(-1);
     const totals = summary.totals || {};
-    if (!hasCostData(totals) && !daily.some(hasCostData))
+    if (!hub && !hasCostData(totals) && !daily.some(hasCostData))
         return null;
 
     return {
         currency,
         lines: [
-            costLine('Today', byDate.get(today), currency),
-            costLine('Yesterday', byDate.get(yesterday), currency),
-            costLine(`Last ${Number(summary.periodDays) || 30} Days`, totals, currency),
+            costLine('Today', byDate.get(today), currency, hub),
+            costLine('Yesterday', byDate.get(yesterday), currency, hub),
+            costLine(`Last ${Number(summary.periodDays) || 30} Days`, totals, currency, hub),
         ],
     };
 }
@@ -354,9 +361,10 @@ function hasCostData(source) {
         || Number(source?.cacheReadTokens) > 0;
 }
 
-function costLine(label, source, currency) {
+function costLine(label, source, currency, hub = false) {
     return {
         label,
+        ...(hub ? {costKnown: source?.costKnown !== false, tokensKnown: source?.tokensKnown !== false} : {}),
         cost: Number(source?.totalCost) || 0,
         tokens: Number(source?.totalTokens) || 0,
         currency,
