@@ -281,7 +281,10 @@ Left before release:
 - Hub mode has not run inside a third-party panel. Plasma, Cinnamon, XFCE, MATE,
   Budgie, LXQt, COSMIC, Waybar, Polybar and tray hosts consume the companion's view;
   their changes are untested in the host.
-- Pair with a real daemon, then from a second computer, also over Tailscale.
+- Pair from a second computer, at home and over Tailscale. On one computer it works: on
+  2026-12-20 `hub.js` and the Linux model paired with the real daemon (`b8b581f`, made-up data)
+  over loopback and this computer's own network and Tailscale addresses, through used and
+  unknown codes, a restart, another hub at the address and removal.
 - Known display limits, also in local mode: popup tab meters fill by use while the
   main meters follow the chosen meaning; long account names are cut in tabs. In the
   GTK window the dashboard icon is missing from Adwaita's theme, and tab icons keep the old
