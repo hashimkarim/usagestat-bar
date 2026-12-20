@@ -4,11 +4,13 @@ import GLib from 'gi://GLib';
 import {assert, equal} from '../assert.js';
 import {all, ask, run, until} from './hub-ui.js';
 import {settings} from '../../platforms/linux/settings.js';
-import {loadHubToken} from '../../hub.js';
+import {loadHub} from '../../hub.js';
+import {encodeCode, pairing} from '../hub-fixture.js';
 import {fillPreferencesWindow} from '../../preferences.js';
 
 String.prototype.format ??= imports.format.format;
-const address = GLib.getenv('USAGESTAT_HUB_ADDRESS'), token = GLib.getenv('USAGESTAT_HUB_TOKEN');
+const address = GLib.getenv('USAGESTAT_HUB_ADDRESS');
+const code = secret => encodeCode({...pairing().content, secret, addresses: [{url: address, trust: 'ca'}]});
 const prefs = settings();
 const app = new Adw.Application({application_id: 'io.github.HashimK.UsageStatHubPreferences'});
 const row = (root, title) => all(root).find(w => w instanceof Adw.PreferencesRow && w.title === title)
@@ -16,7 +18,7 @@ const row = (root, title) => all(root).find(w => w instanceof Adw.PreferencesRow
 const toggle = root => all(root).find(w => w instanceof Gtk.Switch);
 
 run(app, async () => {
-    GLib.unlink(`${GLib.get_user_config_dir()}/usagestat-bar/hub-token`);
+    GLib.unlink(`${GLib.get_user_config_dir()}/usagestat-bar/hubs`);
     GLib.unlink(`${GLib.get_user_config_dir()}/usagestat-bar/hub-entries`);
     const window = new Adw.PreferencesWindow({application: app, title: 'UsageStat Preferences'});
     fillPreferencesWindow(window, prefs, {desktopPlacement: true});
@@ -32,25 +34,23 @@ run(app, async () => {
     equal(pages().map(p => p.title).sort(), ['Appearance', 'Behaviour', 'Providers', 'Source']);
     const source = page('Source');
     equal(window.get_visible_page(), source);
-    source._address.text = address; source._token.text = 'wrong token'.replace(' ', '\n');
-    source._test.emit('clicked');
-    await until(() => source._test.sensitive, 'failed test');
-    assert(!loadHubToken(address) && !prefs.get_string('hub-url'), 'A failed test saved its draft');
-    await ask('status', 401);
-    source._token.text = token;
-    source._test.emit('clicked');
-    await until(() => source._test.sensitive, 'rejected test');
-    equal(source._result.subtitle, 'Hub rejected the token');
-    assert(source._result.has_css_class('error'), 'The failure looks like ordinary text');
-    equal(loadHubToken(address), '');
-    await ask('shot', 'hub-11-test-rejected-light');
-    await ask('status', 200);
-    source._test.emit('clicked');
-    await until(() => source._test.sensitive, 'successful test');
-    equal(source._result.subtitle, 'Connected to hub · 0.0.0-fixture · 3 machines · 5 providers');
-    assert(!source._result.has_css_class('error') && source._token.title.includes('saved'), 'The saved token is not shown as saved');
-    equal([loadHubToken(address), source._token.text, prefs.get_string('hub-url')], [token, '', address]);
-    await ask('shot', 'hub-12-test-passed-light');
+    await ask('shot', 'hub-11-not-paired-light');
+    const pair = async (text, name) => {
+        source._code.text = text;
+        source._pair.emit('clicked');
+        await until(() => !source._busy, name);
+    };
+    await pair('https://hub.example', 'wrong text');
+    assert(source._result.title.includes('not a pairing code'), source._result.title);
+    await pair(code('ff'.repeat(16)), 'unknown code');
+    assert(source._result.title.includes('does not know') && source._result.has_css_class('error'), 'A refused code is not shown as an error');
+    assert(!loadHub() && !source._hub.visible, 'A refused code was saved');
+    await ask('shot', 'hub-11-code-refused-light');
+    await pair(code(pairing().content.secret), 'pairing');
+    equal(source._result.title, 'Connected to desktop · 3 computers · 5 providers');
+    assert(!source._result.has_css_class('error') && source._hub.visible && source._code.text === '', 'The pairing is not shown');
+    equal(loadHub().last, address);
+    await ask('shot', 'hub-12-paired-light');
 
     const providers = page('Providers');
     window.set_visible_page(providers);
@@ -81,6 +81,8 @@ run(app, async () => {
     await ask('shot', 'hub-16-behaviour-dark');
     window.set_visible_page(source);
     await ask('shot', 'hub-17-source-dark');
+    source._forget.emit('clicked');
+    assert(!loadHub() && !source._hub.visible, 'The hub was not forgotten');
     window.close();
     print('Passed: hub preferences');
 });

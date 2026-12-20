@@ -1,6 +1,18 @@
 # Remote hub source
 
-Status: implemented on a branch, 2026-12-19. Not released: the daemon release comes first.
+Status: implemented on a branch, 2026-12-20. Not released: the daemon release comes first.
+
+**Pairing replaced the address and token on 2026-12-20.** The backend's
+[slice 7](../../../usagestat/specs/remote-hub/slices/07-pairing.md) owns it. Where the older
+slices below speak of a hub URL, a read token, `hub-token` or Test connection, this holds instead:
+
+- Preferences take a pairing code. `usagestat-bar/hubs` (0600) holds this computer's permanent
+  ID and the paired hub's ID, token, pin, addresses and last working address. There is no
+  `hub-url` setting.
+- Entry metadata belongs to a hub ID. Another hub clears the old readings; a new token or address
+  of the same hub does not.
+- GLib asks about a certificate only if the system would refuse it, so `hub.js` also compares
+  the pin when the certificate arrives. `tests/hub-transport.js` fails without that.
 
 A computer with only UsageStat Bar installed can display usage held by a hub.
 The same client handles hub-owned logins and readings combined from reporting
@@ -268,7 +280,7 @@ Left before release:
 - Hub mode has not run inside a third-party panel. Plasma, Cinnamon, XFCE, MATE,
   Budgie, LXQt, COSMIC, Waybar, Polybar and tray hosts consume the companion's view;
   their changes are untested in the host.
-- Follow the backend guide with a real HTTPS proxy and a second computer.
+- Pair with a real daemon, then from a second computer, also over Tailscale.
 - Known display limits, also in local mode: popup tab meters fill by use while the
   main meters follow the chosen meaning; long account names are cut in tabs. In the
   GTK window the dashboard icon is missing from Adwaita's theme, and tab icons keep the old

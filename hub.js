@@ -3,7 +3,9 @@ import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 import {normalizeBackendSnapshot, normalizeCostSummary} from './cli.js';
 
-const SETUP = 'Enter the hub address and read token in preferences';
+const SETUP = 'Pair this computer with a hub in preferences';
+const PREFIX = 'usagestat-pair:';
+const CONNECT_SECONDS = 3;
 
 export function hubAddress(value) {
     try {
@@ -11,7 +13,17 @@ export function hubAddress(value) {
         if (!uri.get_host() || uri.get_userinfo() !== null || uri.get_query() !== null || uri.get_fragment() !== null
             || !(uri.get_scheme() === 'https' || uri.get_scheme() === 'http' && ['127.0.0.1', '::1'].includes(uri.get_host()))) throw new Error();
         return uri.to_string().replace(/\/+$/, '');
-    } catch { throw new Error('Enter an HTTPS hub address (HTTP is allowed only on loopback).'); }
+    } catch { throw new Error('A hub address must use HTTPS (HTTP is allowed only on loopback).'); }
+}
+const isHex = (value, length) => typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
+// Unusable addresses are dropped: a newer hub may list a kind this version does not know.
+function hubAddresses(list) {
+    return (Array.isArray(list) ? list : []).flatMap(item => {
+        try {
+            const url = hubAddress(item.url);
+            return item.trust === 'ca' || item.trust === 'pin' && url.startsWith('https://') ? [{url, trust: item.trust}] : [];
+        } catch { return []; }
+    });
 }
 const root = () => `${GLib.get_user_config_dir()}/usagestat-bar`;
 const file = name => Gio.File.new_for_path(`${root()}/${name}`);
@@ -21,18 +33,92 @@ function write(name, value) {
     file(name).replace_contents(new TextEncoder().encode(JSON.stringify(value)), null, false,
         Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
 }
-export function saveHubToken(address, token) { write('hub-token', {address: hubAddress(address), token}); }
-export function loadHubToken(address) {
-    try { const saved = read('hub-token'); return saved.address === hubAddress(address) && typeof saved.token === 'string' ? saved.token : ''; }
-    catch { return ''; }
+
+// The private file `hubs` holds this computer's ID and its paired hubs. The bar
+// shows the first; the list leaves room for more.
+function savedHubs() {
+    try {
+        const saved = read('hubs');
+        return {id: isHex(saved.id, 32) ? saved.id : '', hubs: Array.isArray(saved.hubs) ? saved.hubs : []};
+    } catch { return {id: '', hubs: []}; }
 }
-export function hubEntries(address) {
-    try { const saved = read('hub-entries'); return saved.address === hubAddress(address) ? saved.entries : []; }
+export function loadHub() {
+    const hub = savedHubs().hubs[0];
+    return hub && typeof hub.token === 'string' ? {...hub, addresses: hubAddresses(hub.addresses)} : null;
+}
+export function saveHub(hub) { write('hubs', {...savedHubs(), hubs: [hub]}); }
+export function forgetHub() { write('hubs', {...savedHubs(), hubs: []}); }
+function rememberHub(hub, change) {
+    const current = loadHub();
+    // It may have been replaced or forgotten while a request was running.
+    if (current?.token !== hub.token) return;
+    const next = {...current, ...change};
+    if (JSON.stringify(next) !== JSON.stringify(current)) saveHub(next);
+}
+function randomHex(bytes) {
+    const stream = Gio.File.new_for_path('/dev/urandom').read(null);
+    try { return [...stream.read_bytes(bytes, null).get_data()].map(byte => byte.toString(16).padStart(2, '0')).join(''); }
+    finally { stream.close(null); }
+}
+// Permanent: pairing again must find the same computer.
+function ownId() {
+    const saved = savedHubs();
+    if (!saved.id) { saved.id = randomHex(16); write('hubs', saved); }
+    return saved.id;
+}
+
+export function parsePairingCode(text) {
+    const compact = text.replace(/\s+/g, '');
+    if (!compact.startsWith(PREFIX)) throw new Error('This is not a pairing code. Run “usagestat hub pair” on the hub to get one.');
+    let code;
+    try {
+        const base64 = compact.slice(PREFIX.length).replace(/-/g, '+').replace(/_/g, '/');
+        code = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(GLib.base64_decode(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))));
+    } catch { throw new Error('This pairing code is incomplete. Copy the whole line.'); }
+    if (code?.v !== 1) throw new Error(code?.v > 1 ? 'This hub is newer than UsageStat Bar. Update UsageStat Bar.' : 'This pairing code is incomplete. Copy the whole line.');
+    const addresses = hubAddresses(code.addresses);
+    if (!isHex(code.secret, 32) || !isHex(code.pin, 64) || !addresses.length) throw new Error('This pairing code is incomplete. Copy the whole line.');
+    return {secret: code.secret, pin: code.pin, addresses};
+}
+const hostName = () => GLib.get_host_name().toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 64) || 'bar';
+const PAIR_ERRORS = {
+    invalid_code: 'The hub does not know this pairing code. Make a new one on the hub.',
+    code_used: 'This pairing code was already used. Make a new one on the hub.',
+    code_expired: 'This pairing code has expired. Make a new one on the hub.',
+    access_denied: 'This pairing code does not allow viewing. Make a new one on the hub.',
+    too_many_attempts: 'Too many attempts. Wait a minute, then try again.',
+    invalid_pairing: 'The hub did not understand the request. Update usagestat and UsageStat Bar.',
+    hub_disabled: 'The hub does not know this pairing code. Make a new one on the hub.',
+};
+
+// Exchanges a code for a connection. Saves nothing but this computer's ID.
+// Trying again with the same attempt is safe if an answer was lost.
+export function pairingAttempt(text) { return {...parsePairingCode(text), token: randomHex(32)}; }
+export async function pairHub(attempt, cancellable = new Gio.Cancellable(), timeout = 15) {
+    const {secret, token, pin, addresses} = attempt;
+    const {status, document, address} = await askHub({pin, addresses}, {method: 'POST', path: 'pair', body: {
+        schema: 'usagestat.hub-pair.v1', secret, token, access: ['read'],
+        peer: {id: ownId(), name: hostName(), kind: 'bar'},
+    }}, cancellable, timeout).catch(error => {
+        if (!error.unreachable) throw error;
+        const hosts = addresses.map(({url}) => url.replace(/^https?:\/\//, '')).join(' or ');
+        throw new Error(`Cannot reach the hub at ${hosts}. Both computers must share a network or VPN, and a firewall on the hub must allow the port.`);
+    });
+    if (PAIR_ERRORS[document?.error]) throw new Error(PAIR_ERRORS[document.error]);
+    if (status !== 200 || !document) throw new Error(`No usagestat hub at this address (HTTP ${status})`);
+    if (document.schema !== 'usagestat.hub-paired.v1') throw new Error('The hub uses another version of pairing. Update usagestat and UsageStat Bar.');
+    if (!isHex(document.hub?.id, 32) || !document.hub.name || !Array.isArray(document.access)) throw new Error('Malformed answer from the hub');
+    if (!document.access.includes('read')) throw new Error(PAIR_ERRORS.access_denied);
+    const known = hubAddresses(document.hub.addresses);
+    return {id: document.hub.id, name: document.hub.name, token, pin, addresses: known.length ? known : addresses, last: address};
+}
+export function hubEntries() {
+    try { const saved = read('hub-entries'); return saved.hub === loadHub()?.id ? saved.entries : []; }
     catch { return []; }
 }
-export function cacheHubEntries(address, document) {
-    const known = new Map(hubEntries(address).map(entry => [entry.key, entry.windows]));
-    const next = {address: hubAddress(address), entries: document.providers.map(p => {
+export function cacheHubEntries(document) {
+    const known = new Map(hubEntries().map(entry => [entry.key, entry.windows]));
+    const next = {hub: document.hub.id, entries: document.providers.map(p => {
         const windows = p.snapshot.metrics.filter(m => m.type === 'progress').map(m => ({id: m.id, label: m.label}));
         // A limit that just reset is left out of the reading but still exists.
         const waiting = p.snapshot.resetWindows.length ? known.get(p.key) || [] : [];
@@ -59,7 +145,7 @@ export function validateHub(document) {
     const text = v => typeof v === 'string' && v.length > 0;
     const date = v => text(v) && Number.isFinite(Date.parse(v));
     const keys = new Set();
-    if (!date(document.generatedAt) || !text(document.hub?.name) || !text(document.hub?.version)
+    if (!date(document.generatedAt) || !isHex(document.hub?.id, 32) || !text(document.hub.name) || !text(document.hub.version)
         || !Array.isArray(document.machines) || !Array.isArray(document.providers)
         || !document.costs || typeof document.costs !== 'object' || Array.isArray(document.costs)) throw new Error('Malformed hub document');
     for (const p of document.providers) {
@@ -80,26 +166,41 @@ export function validateHub(document) {
     }
     return document;
 }
-export async function fetchHub(address, token, cancellable = new Gio.Cancellable(), timeout = 15) {
-    address = hubAddress(address);
-    if (!token || /[\r\n]/.test(token)) throw new Error(SETUP);
-    const session = new Soup.Session({timeout});
-    const message = Soup.Message.new('GET', `${address}/v1/hub/snapshot`);
+const pinOf = certificate => GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, new GLib.Bytes(certificate.certificate));
+
+// One request to one address. Throws `unreachable` errors while another address may do better.
+async function send(address, pin, {method, path, token, body}, cancellable) {
+    const unreachable = () => Object.assign(new Error('Hub unreachable'), {unreachable: true});
+    const session = new Soup.Session();
+    const message = Soup.Message.new(method, `${address.url}/v1/hub/${path}`);
     message.set_flags(Soup.MessageFlags.NO_REDIRECT);
-    message.get_request_headers().append('Authorization', `Bearer ${token}`);
+    if (token) message.get_request_headers().append('Authorization', `Bearer ${token}`);
+    if (body) message.set_request_body_from_bytes('application/json', new GLib.Bytes(new TextEncoder().encode(JSON.stringify(body))));
+    const attempt = new Gio.Cancellable();
+    const stop = cancellable.connect(() => attempt.cancel());
+    if (address.trust === 'pin') {
+        session.proxy_resolver = null;
+        // GLib asks only about certificates the system would refuse, so one that
+        // it trusts must be compared as well. Both run before the request is sent.
+        message.connect('accept-certificate', (_message, certificate) => pinOf(certificate) === pin);
+        message.connect('notify::tls-peer-certificate', () => {
+            const certificate = message.get_tls_peer_certificate();
+            if (certificate && pinOf(certificate) !== pin) attempt.cancel();
+        });
+    }
+    let timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, CONNECT_SECONDS, () => { timer = 0; attempt.cancel(); return GLib.SOURCE_REMOVE; });
+    const connected = () => { if (timer) GLib.source_remove(timer); timer = 0; };
+    message.connect('starting', connected);
     let stream;
-    let timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, timeout, () => { timer = 0; cancellable.cancel(); return GLib.SOURCE_REMOVE; });
     try {
-        stream = await new Promise((resolve, reject) => session.send_async(message, GLib.PRIORITY_DEFAULT, cancellable,
-            (source, result) => { try { resolve(source.send_finish(result)); } catch { reject(new Error('Hub unreachable')); } }));
+        stream = await new Promise((resolve, reject) => session.send_async(message, GLib.PRIORITY_DEFAULT, attempt,
+            (source, result) => { try { resolve(source.send_finish(result)); } catch { reject(unreachable()); } }));
         const status = message.get_status();
-        if ([502, 503, 504].includes(status)) throw new Error('Hub unreachable');
-        if (status === 401) throw new Error('Hub rejected the token');
-        if (status === 403) throw new Error('Hub rejected the token: a read token is required');
+        if ([502, 503, 504].includes(status)) throw unreachable();
         const chunks = []; let size = 0;
         while (true) {
-            const bytes = await new Promise((resolve, reject) => stream.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, cancellable,
-                (source, result) => { try { resolve(source.read_bytes_finish(result).get_data()); } catch { reject(new Error('Hub unreachable')); } }));
+            const bytes = await new Promise((resolve, reject) => stream.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, attempt,
+                (source, result) => { try { resolve(source.read_bytes_finish(result).get_data()); } catch { reject(unreachable()); } }));
             if (!bytes.length) break;
             size += bytes.length;
             if (size > 8 * 1024 * 1024) throw new Error('Hub document exceeds 8 MiB');
@@ -107,14 +208,47 @@ export async function fetchHub(address, token, cancellable = new Gio.Cancellable
         }
         const bytes = new Uint8Array(size); let offset = 0;
         for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-        let document;
-        try { document = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)); }
-        catch { throw new Error(`No usagestat hub at this address (HTTP ${status})`); }
-        if (status === 404 && document?.error === 'hub_disabled') throw new Error('This server has no hub set up');
-        if (status !== 200) throw new Error(`No usagestat hub at this address (HTTP ${status})`);
-        return validateHub(document);
-    } finally { if (timer) GLib.source_remove(timer); stream?.close(null); session.abort(); }
+        let document = null;
+        try { document = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)); } catch { /* Not a hub. */ }
+        return {status, document, address: address.url};
+    } finally { connected(); cancellable.disconnect(stop); stream?.close(null); session.abort(); }
 }
+
+// Tries the address that worked last, then the others, until a hub answers.
+async function askHub({pin, addresses, last}, request, cancellable, timeout) {
+    const ordered = [...addresses].sort((a, b) => (b.url === last) - (a.url === last));
+    const limit = new Gio.Cancellable();
+    const stop = cancellable.connect(() => limit.cancel());
+    let timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, timeout, () => { timer = 0; limit.cancel(); return GLib.SOURCE_REMOVE; });
+    let other = null, failure = null;
+    try {
+        for (const address of ordered) {
+            try {
+                const answer = await send(address, pin, request, limit);
+                if (answer.document?.schema || typeof answer.document?.error === 'string' || answer.status === 401) return answer;
+                other ||= answer;
+            } catch (error) { if (!error.unreachable) throw error; failure = error; }
+            if (limit.is_cancelled()) break;
+        }
+        if (other) return other;
+        throw failure || Object.assign(new Error('Hub unreachable'), {unreachable: true});
+    } finally { if (timer) GLib.source_remove(timer); cancellable.disconnect(stop); }
+}
+
+export async function fetchHub(hub, cancellable = new Gio.Cancellable(), timeout = 15) {
+    if (!hub?.token || /[\r\n]/.test(hub.token) || !hub.addresses.length) throw new Error(SETUP);
+    const {status, document, address} = await askHub(hub, {method: 'GET', path: 'snapshot', token: hub.token}, cancellable, timeout);
+    if (status === 401) throw new Error('The hub removed this computer. Pair it again');
+    if (document?.error === 'access_denied') throw new Error('This computer may not view the hub. Pair it again');
+    if (status === 404 && document?.error === 'hub_disabled') throw new Error('The hub has no paired computers. Pair this one again');
+    if (status !== 200 || !document) throw new Error(`No usagestat hub at this address (HTTP ${status})`);
+    validateHub(document);
+    if (document.hub.id !== hub.id) throw new Error('Another hub answered at this address');
+    const addresses = hubAddresses(document.hub.addresses);
+    rememberHub(hub, {name: document.hub.name, last: address, ...addresses.length ? {addresses} : {}});
+    return document;
+}
+const connectionKey = hub => hub ? `${hub.id} ${hub.token}` : '';
 const STALE_MS = 20 * 60 * 1000;
 export function hubReadings(document, now = Date.now()) {
     const machineNames = new Map(document.machines.map(machine => [machine.id, machine.name]));
@@ -180,12 +314,17 @@ export class HubSource {
         GLib.mkdir_with_parents(root(), 0o700);
         this.monitor = Gio.File.new_for_path(root()).monitor_directory(Gio.FileMonitorFlags.NONE, null);
         this.monitor.connect('changed', (_monitor, changedFile) => {
-            if (changedFile.get_basename() !== 'hub-token' || !this.selected) return;
+            if (changedFile.get_basename() !== 'hubs' || !this.selected) return;
+            // Every refresh may record an address; only another connection matters here.
+            const next = connectionKey(loadHub());
+            if (next === this.connection) return;
             // Cancel at once; one replacement emits several events.
             this.cancel();
             if (this.debounce) GLib.source_remove(this.debounce);
             this.debounce = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
                 this.debounce = 0;
+                const hub = loadHub();
+                if (hub?.id !== this.document?.hub.id) this.reset();
                 this.refresh();
                 return GLib.SOURCE_REMOVE;
             });
@@ -213,17 +352,16 @@ export class HubSource {
         return this.pending;
     }
     async load(generation, cancellable) {
-        const address = this.settings.get_string('hub-url');
-        const token = loadHubToken(address);
+        const hub = loadHub();
+        this.connection = connectionKey(hub);
         let received = null;
         let warning = '';
         try {
-            if (!token) throw new Error(SETUP);
-            const document = await fetchHub(address, token, cancellable);
+            const document = await fetchHub(hub, cancellable);
             if (generation !== this.generation) return;
             this.document = document;
             this.receivedAt = new Date().toISOString();
-            cacheHubEntries(address, document);
+            cacheHubEntries(document);
             received = this.entries();
         } catch (error) { warning = error.message; }
         if (generation !== this.generation) return;

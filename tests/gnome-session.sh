@@ -104,7 +104,7 @@ unzip -q "$test_root/extension.zip" -d "$app_dir"
 cp "$source_dir/tests/gnome-driver/"* "$driver_dir/"
 cp "$source_dir/tests/assert.js" "$source_dir/tests/hub-fixture.js" "$driver_dir/"
 mkdir -p "$driver_dir/fixtures/hub"
-cp "$source_dir/tests/fixtures/hub/snapshot.json" "$driver_dir/fixtures/hub/"
+cp "$source_dir"/tests/fixtures/hub/*.json "$driver_dir/fixtures/hub/"
 "$desktop_bin/glib-compile-schemas" --strict "$app_dir/schemas"
 export GSETTINGS_SCHEMA_DIR="$app_dir/schemas"
 

@@ -2,7 +2,7 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
-import {cacheHubEntries, fetchHub, hubAddress, loadHubToken, saveHubToken, selectedSource} from './hub.js';
+import {cacheHubEntries, fetchHub, forgetHub, loadHub, pairHub, pairingAttempt, saveHub, selectedSource} from './hub.js';
 
 // Where usage comes from. Must never read or create the local configuration.
 export const SourcePage = GObject.registerClass(
@@ -24,7 +24,7 @@ class UsageStatSourcePage extends Adw.PreferencesPage {
         this._choices = new Map();
         for (const [id, title, subtitle] of [
             ['local', _('This computer'), _('Uses the usagestat CLI and the logins on this computer.')],
-            ['hub', _('A hub'), _('Reads one address. Needs no CLI or provider logins here.')],
+            ['hub', _('A hub'), _('Shows usage combined from your computers. Needs no CLI or provider logins here.')],
         ]) {
             const check = new Gtk.CheckButton({valign: Gtk.Align.CENTER, group: this._choices.get('local') || null});
             const row = new Adw.ActionRow({title, subtitle, activatable_widget: check});
@@ -43,21 +43,22 @@ class UsageStatSourcePage extends Adw.PreferencesPage {
 
     _buildConnection() {
         const _ = this._text;
-        this._connection = new Adw.PreferencesGroup({title: _('Hub connection'),
-            description: _('A successful test saves the address and token.')});
-        this._address = new Adw.EntryRow({title: _('Address, for example https://usage.example.com'),
-            text: this._settings.get_string('hub-url')});
-        this._token = new Adw.PasswordEntryRow({title: _('Read token')});
-        this._result = new Adw.ActionRow({title: _('Test connection'), use_markup: false, subtitle_lines: 3});
-        this._test = new Gtk.Button({label: _('Test'), valign: Gtk.Align.CENTER});
-        this._test.connect('clicked', () => this._connect());
-        for (const row of [this._address, this._token]) {
-            row.connect('changed', () => this._savedHint());
-            row.connect('entry-activated', () => this._connect());
-        }
-        this._result.add_suffix(this._test);
-        this._result.activatable_widget = this._test;
-        for (const row of [this._address, this._token, this._result]) this._connection.add(row);
+        this._connection = new Adw.PreferencesGroup({title: _('Hub')});
+        this._hub = new Adw.ActionRow({use_markup: false, subtitle_lines: 3});
+        this._check = new Gtk.Button({label: _('Check'), valign: Gtk.Align.CENTER});
+        this._check.connect('clicked', () => this._run(cancellable => this._read(cancellable)));
+        this._forget = new Gtk.Button({label: _('Forget'), valign: Gtk.Align.CENTER, css_classes: ['destructive-action']});
+        this._forget.connect('clicked', () => { this._cancellable?.cancel(); forgetHub(); this._say(''); this._show(); });
+        this._hub.add_suffix(this._check);
+        this._hub.add_suffix(this._forget);
+        this._code = new Adw.EntryRow();
+        this._pair = new Gtk.Button({label: _('Pair'), valign: Gtk.Align.CENTER, css_classes: ['suggested-action']});
+        this._pair.connect('clicked', () => this._run(cancellable => this._join(cancellable)));
+        this._code.add_suffix(this._pair);
+        this._code.connect('changed', () => { this._say(''); this._show(); });
+        this._code.connect('entry-activated', () => this._pair.sensitive && this._pair.emit('clicked'));
+        this._result = new Adw.ActionRow({use_markup: false, title_lines: 4, visible: false});
+        for (const row of [this._hub, this._code, this._result]) this._connection.add(row);
         return this._connection;
     }
 
@@ -65,49 +66,63 @@ class UsageStatSourcePage extends Adw.PreferencesPage {
         const source = selectedSource(this._settings);
         if (this._choices.has(source)) this._choices.get(source).active = true;
         this._connection.visible = source === 'hub';
-        this._savedHint();
+        this._show();
     }
 
-    // Never send a token saved for one address to another.
-    _savedToken() {
-        try { return loadHubToken(hubAddress(this._address.text)); } catch { return ''; }
-    }
-
-    _savedHint() {
+    _show() {
         const _ = this._text;
-        const saved = this._savedToken();
-        this._token.title = saved ? _('Read token (saved; enter one to replace it)') : _('Read token');
-        this._result.remove_css_class('error');
-        this._result.subtitle = this._token.text ? '' : saved
-            ? _('A token is saved for this address.') : _('Enter the address and its read token.');
+        const hub = loadHub();
+        this._hub.visible = Boolean(hub);
+        if (hub) {
+            this._hub.title = hub.name;
+            this._hub.subtitle = hub.last.replace(/^https?:\/\//, '');
+        }
+        this._connection.description = hub ? ''
+            : _('On the hub, run “usagestat hub pair”. Paste the code it prints here within 10 minutes.');
+        this._code.title = hub ? _('Pair with another hub') : _('Pairing code');
+        this._pair.sensitive = !this._busy && this._code.text.trim() !== '';
+        this._check.sensitive = !this._busy;
     }
 
-    async _connect() {
-        const _ = this._text;
+    _say(text, failed = false) {
+        this._result.visible = Boolean(text);
+        this._result.title = text;
+        if (failed) this._result.add_css_class('error'); else this._result.remove_css_class('error');
+    }
+
+    async _run(action) {
         this._cancellable?.cancel();
         const cancellable = this._cancellable = new Gio.Cancellable();
-        this._test.sensitive = false;
-        this._result.remove_css_class('error');
-        this._result.subtitle = _('Connecting…');
+        this._busy = true;
+        this._say(this._text('Connecting…'));
+        this._show();
         let text, failed = false;
-        try {
-            const address = hubAddress(this._address.text);
-            const token = this._token.text.trim() || this._savedToken();
-            const document = await fetchHub(address, token, cancellable);
-            if (cancellable.is_cancelled()) return;
-            saveHubToken(address, token);
-            cacheHubEntries(address, document);
-            this._settings.set_string('hub-url', address);
-            this._token.text = '';
-            const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
-            text = [_('Connected to %s').replace('%s', document.hub.name), document.hub.version,
-                count(document.machines.length, _('machine'), _('machines')),
-                count(document.providers.length, _('provider'), _('providers'))].join(' · ');
-        } catch (error) { text = error.message; failed = true; }
+        try { text = await action(cancellable); } catch (error) { text = error.message; failed = true; }
         if (cancellable !== this._cancellable || this._closed) return;
-        this._result.subtitle = text;
-        if (failed) this._result.add_css_class('error');
-        this._test.sensitive = true;
+        this._busy = false;
+        // Forgetting the hub cancels a check; there is nothing left to report.
+        this._say(cancellable.is_cancelled() ? '' : text, failed);
+        this._show();
+    }
+
+    async _join(cancellable) {
+        // The same attempt again, in case only the hub's answer was lost.
+        if (this._attempt?.text !== this._code.text) this._attempt = {text: this._code.text, ...pairingAttempt(this._code.text)};
+        const hub = await pairHub(this._attempt, cancellable);
+        saveHub(hub);
+        this._attempt = null;
+        this._code.text = '';
+        return this._read(cancellable);
+    }
+
+    async _read(cancellable) {
+        const _ = this._text;
+        const document = await fetchHub(loadHub(), cancellable);
+        cacheHubEntries(document);
+        const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
+        return [_('Connected to %s').replace('%s', document.hub.name),
+            count(document.machines.length, _('computer'), _('computers')),
+            count(document.providers.length, _('provider'), _('providers'))].join(' · ');
     }
 
     // closePage() in preferences.js runs this through _stopHubEntries.

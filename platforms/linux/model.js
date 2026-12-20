@@ -117,8 +117,7 @@ export class Model {
         this.reload();
         this.settingsId = settings.connect('changed', (_settings, key) => {
             if (key === 'provider-usage-windows') return;
-            if (key === 'hub-url' && this.source === 'hub'
-                || ['usage-source', 'source-selected'].includes(key) && selectedSource(this.settings) !== this.source) {
+            if (['usage-source', 'source-selected'].includes(key) && selectedSource(this.settings) !== this.source) {
                 this.cancellable.cancel();
                 this.hub.reset();
                 for (const map of [this.usage, this.errors, this.previousThreshold, this.manifests]) map.clear();

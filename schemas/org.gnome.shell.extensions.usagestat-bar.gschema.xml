@@ -3,7 +3,6 @@
   <schema id="org.gnome.shell.extensions.usagestat-bar" path="/org/gnome/shell/extensions/usagestat-bar/">
     <key name="usage-source" type="s"><default>'local'</default><summary>Usage source</summary></key>
     <key name="source-selected" type="b"><default>false</default><summary>Source explicitly selected</summary></key>
-    <key name="hub-url" type="s"><default>''</default><summary>Hub address</summary></key>
     <key name="hub-hidden-entries" type="as"><default>[]</default><summary>Hidden hub entry keys</summary></key>
     <key name="refresh-interval" type="i">
       <default>15</default>

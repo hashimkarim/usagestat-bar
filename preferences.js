@@ -190,7 +190,7 @@ function settingsBinary(settings) {
 // bar's cached list rather than from a config file.
 function cachedHubProviders(settings) {
     const hidden = settings.get_strv('hub-hidden-entries');
-    return hubEntries(settings.get_string('hub-url'))
+    return hubEntries()
         .map(entry => ({...hubProvider(entry), enabled: !hidden.includes(entry.key), windows: entry.windows}));
 }
 

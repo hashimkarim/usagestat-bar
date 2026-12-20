@@ -2,11 +2,11 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {assert, equal} from '../assert.js';
-import {startHub, liveFixture} from '../hub-fixture.js';
+import {connection, startHub, liveFixture} from '../hub-fixture.js';
 import {settings} from '../../platforms/linux/settings.js';
 import {Model, selectedUsage} from '../../platforms/linux/model.js';
 import {renderFiles, waybarOutput} from '../../platforms/linux/render.js';
-import {saveHubToken, mergeKeys} from '../../hub.js';
+import {forgetHub, saveHub, mergeKeys} from '../../hub.js';
 
 const prefs = settings();
 const config = GLib.get_user_config_dir();
@@ -31,12 +31,12 @@ passed('a clean install asks for a source before creating anything');
 const hub = startHub();
 prefs.set_string('usage-source', 'hub');
 await model.refresh();
-assert(view().emptyMessage.includes('address and read token'), view().emptyMessage);
+assert(view().emptyMessage.includes('Pair this computer'), view().emptyMessage);
 equal(hub.calls, 0);
-passed('hub mode without an address asks for setup');
+passed('hub mode without a pairing asks for setup');
 
-saveHubToken(hub.address, 'first');
-prefs.set_string('hub-url', hub.address);
+const pair = (token, more) => saveHub(connection(hub, token, more));
+pair('first');
 await until(() => view().providers.length === 5, 'first reading');
 await pause(250); // The token watcher may read once more.
 const [max, team, codex] = view().providers;
@@ -55,7 +55,7 @@ await Promise.all([model.refresh(), model.refresh(), model.refresh()]);
 equal(hub.calls, calls + 1);
 passed('overlapping refreshes share one request');
 
-for (const [status, text] of [[503, 'Hub unreachable'], [401, 'Hub rejected the token'], [404, 'No usagestat hub at this address']]) {
+for (const [status, text] of [[503, 'Hub unreachable'], [401, 'The hub removed this computer'], [404, 'No usagestat hub at this address']]) {
     hub.status = status;
     await model.refresh();
     const state = view();
@@ -103,19 +103,32 @@ equal(mergeKeys(['local', 'a', 'b'], ['a', 'b'], ['b']), ['b', 'local']);
 passed('entries can be hidden here, and saving pins keeps the other source');
 
 calls = hub.calls;
-saveHubToken(hub.address, 'second');
+pair('second');
 await until(() => hub.tokens.at(-1) === 'Bearer second', 'replaced token');
 await pause(250);
 equal(hub.calls, calls + 1);
-saveHubToken('https://another.invalid', 'third');
-await until(() => view().connection.includes('address and read token'), 'unusable token');
-assert(!hub.tokens.includes('Bearer third'), 'A token went to the wrong address');
-equal(view().providers.length, 5);
 assert(!JSON.stringify(view()).includes('second'), 'The view contains the token');
-passed('a replaced token is used at once and only for its own address');
+passed('a new pairing with the same hub is used at once');
 
-saveHubToken(hub.address, 'second');
-await until(() => view().connection === '', 'restored token');
+calls = hub.calls;
+pair('second', {name: 'renamed', last: 'elsewhere'});
+await pause(400);
+equal(hub.calls, calls);
+passed('recording an address does not start a request');
+
+pair('third', {id: 'ab'.repeat(16), addresses: [{url: 'https://127.0.0.1:1', trust: 'pin'}]});
+await until(() => view().emptyMessage === 'Hub unreachable', 'another hub');
+assert(!hub.tokens.includes('Bearer third') && !view().providers.length, 'Another hub kept the old numbers');
+passed('another hub replaces the view, and its token goes nowhere else');
+
+pair('second');
+await until(() => view().providers.length === 5, 'restored pairing');
+forgetHub();
+await until(() => view().emptyMessage.includes('Pair this computer') && !view().providers.length, 'forgotten hub');
+passed('forgetting the hub clears its numbers');
+
+pair('second');
+await until(() => view().providers.length === 5, 'pairing again');
 hub.hold = true;
 const late = model.refresh();
 await until(() => hub.held.length === 1, 'held request');

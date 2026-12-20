@@ -3,7 +3,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {assert, equal} from './assert.js';
-import {startHub} from './hub-fixture.js';
+import {connection, pairing, startHub} from './hub-fixture.js';
 
 const UUID = 'usagestat-bar@hashimkarim';
 const TOKEN = 'hub-fixture-token';
@@ -31,6 +31,7 @@ export async function runHub(driver) {
     Main.overview.hide();
     await pause(700);
     const hub = startHub();
+    hub.code = pairing().content.secret;
     const popup = () => labels(app._content);
     const says = text => assert(popup().some(line => line.includes(text)), `Popup lacks “${text}”: ${popup().join(' | ')}`);
 
@@ -44,12 +45,11 @@ export async function runHub(driver) {
         GLib.mkdir_with_parents(`${config}/usagestat-bar`, 0o700);
         app._settings.set_string('usage-source', 'hub');
         app._settings.set_boolean('source-selected', true);
-        app._settings.set_string('hub-url', hub.address);
-        GLib.file_set_contents(`${config}/usagestat-bar/hub-token`, JSON.stringify({address: hub.address, token: TOKEN}));
+        GLib.file_set_contents(`${config}/usagestat-bar/hubs`, JSON.stringify({hubs: [connection(hub, TOKEN)]}));
         await driver._until(() => app._visibleProviders.length === 5, 'five entries');
         equal(app._activeId, 'claude:a-8cee26579afd');
         equal(app._visibleProviders.map(p => app._snapshotUsedPercent(app._usage.get(p.instanceId), p.instanceId)).slice(0, 2), [42, 8]);
-        says('From hub, agent-1');
+        says('From desktop, agent-1');
         app._settings.set_int('panel-bar-count', 3);
         await driver._screenshot('hub-02-reading');
     });
@@ -77,11 +77,11 @@ export async function runHub(driver) {
         await driver._screenshot('hub-06-unreachable');
         hub.status = 401;
         await app._refresh();
-        says('Hub rejected the token');
+        says('The hub removed this computer');
         await driver._screenshot('hub-07-token-rejected');
         hub.status = 200;
         await app._refresh();
-        assert(!popup().some(line => line.includes('rejected')), 'The warning stayed');
+        assert(!popup().some(line => line.includes('removed')), 'The warning stayed');
     });
     await check('a threshold crossing notifies once', async () => {
         app._settings.set_string('usage-thresholds', JSON.stringify([{id: 'high', label: 'High', percent: 75, color: '#ff5f57', notify: true}]));

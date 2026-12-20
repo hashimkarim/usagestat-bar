@@ -117,7 +117,7 @@ export default class AIUsageBarExtension extends Extension {
         }
 
         for (const key of [
-            'usage-source', 'hub-url', 'source-selected', 'hub-hidden-entries',
+            'usage-source', 'source-selected', 'hub-hidden-entries',
             'refresh-interval',
             'display-mode',
             'panel-components',
@@ -298,8 +298,7 @@ export default class AIUsageBarExtension extends Extension {
     }
 
     _onSettingsChanged(key) {
-        if (key === 'hub-url' && this._source === 'hub'
-            || ['usage-source', 'source-selected'].includes(key) && selectedSource(this._settings) !== this._source) {
+        if (['usage-source', 'source-selected'].includes(key) && selectedSource(this._settings) !== this._source) {
             this._cancellable.cancel();
             this._cancellable = new Gio.Cancellable();
             this._hub.reset();
