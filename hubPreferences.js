@@ -79,7 +79,7 @@ class UsageStatSourcePage extends Adw.PreferencesPage {
         }
         this._connection.description = hub ? ''
             : _('On the hub, run “usagestat hub pair”. Paste the code it prints here within 10 minutes.');
-        this._code.title = hub ? _('Pair with another hub') : _('Pairing code');
+        this._code.title = hub ? _('Replace with another hub') : _('Pairing code');
         this._pair.sensitive = !this._busy && this._code.text.trim() !== '';
         this._check.sensitive = !this._busy;
     }

@@ -120,6 +120,7 @@ check(loadHub() === null && JSON.parse(new TextDecoder().decode(GLib.file_get_co
 hub.close();
 
 // Addresses and certificates.
+const settle = () => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => { resolve(); return GLib.SOURCE_REMOVE; }));
 const openssl = GLib.find_program_in_path('openssl');
 if (!openssl) throw new Error('openssl is required for the certificate check');
 const directory = GLib.get_user_config_dir();
@@ -137,7 +138,9 @@ const at = (...urls) => ({...pinned, addresses: urls.map(url => ({url, trust: 'p
 check((await fetchHub(at(secure.address))).providers.length === 5, 'the pinned certificate is accepted');
 check(await failure({...at(secure.address), addresses: [{url: secure.address, trust: 'ca'}]}) === 'Hub unreachable' && secure.calls === 1,
     'a public address needs a trusted certificate');
-check(await failure(at(stand_in.address)) === 'Hub unreachable' && stand_in.calls === 0, 'another certificate is refused before sending');
+const refused = await failure(at(stand_in.address));
+await settle(); // A request already sent would have arrived by now.
+check(refused === 'Hub unreachable' && stand_in.calls === 0, 'another certificate is refused before sending');
 
 // An authority the system trusts signs a certificate that is right in every way but the pin.
 makeCertificate('authority');
@@ -150,7 +153,17 @@ const backend = Gio.TlsBackend.get_default(), system = backend.get_default_datab
 backend.set_default_database(Gio.TlsFileDatabase.new(`${directory}/authority.crt`));
 const visitor = {...at(trusted.address), addresses: [{url: trusted.address, trust: 'ca'}]};
 check((await fetchHub(visitor)).providers.length === 5, 'the test authority is trusted');
-check(await failure(at(trusted.address)) === 'Hub unreachable' && trusted.calls === 1, 'a trusted certificate without the pin is refused before sending');
+const pairAt = server => pairHub(pairingAttempt(codeFor([{url: server.address, trust: 'pin'}], {pin: pinOf(own)})));
+for (const server of [secure, stand_in, trusted]) server.code = example.content.secret;
+check((await pairAt(secure)).last === secure.address && secure.pairings.length === 1, 'pairing accepts the pinned certificate');
+for (const [server, name] of [[stand_in, 'a foreign'], [trusted, 'a trusted but foreign']]) {
+    const says = await message(() => pairAt(server), [example.content.secret]);
+    await settle();
+    check(says.startsWith('Cannot reach the hub') && server.pairings.length === 0, `${name} certificate never receives the pairing secret`);
+}
+const withoutPin = await failure(at(trusted.address));
+await settle();
+check(withoutPin === 'Hub unreachable' && trusted.calls === 1, 'a trusted certificate without the pin is refused before sending');
 backend.set_default_database(system);
 
 // The first address never answers, as on a network without the hub.
