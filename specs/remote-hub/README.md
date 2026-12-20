@@ -11,8 +11,9 @@ slices below speak of a hub URL, a read token, `hub-token` or Test connection, t
   `hub-url` setting.
 - Entry metadata belongs to a hub ID. Another hub clears the old readings; a new token or address
   of the same hub does not.
-- GLib asks about a certificate only if the system would refuse it, so `hub.js` also compares
-  the pin when the certificate arrives. `tests/hub-transport.js` fails without that.
+- GLib reports certificates through signals, sometimes on a thread where GJS blocks callbacks.
+  A pin check there was skipped in some runs. `hub.js` therefore opens pinned connections itself
+  and compares the certificate before it writes the request. Do not move this back to Soup.
 
 A computer with only UsageStat Bar installed can display usage held by a hub.
 The same client handles hub-owned logins and readings combined from reporting

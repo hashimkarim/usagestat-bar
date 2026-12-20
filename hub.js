@@ -84,6 +84,7 @@ const hostName = () => GLib.get_host_name().toLowerCase().replace(/[^a-z0-9_-]/g
 const PAIR_ERRORS = {
     invalid_code: 'The hub does not know this pairing code. Make a new one on the hub.',
     code_used: 'This pairing code was already used. Make a new one on the hub.',
+    same_machine: 'This computer has the same ID as the hub. Pair another computer.',
     code_expired: 'This pairing code has expired. Make a new one on the hub.',
     access_denied: 'This pairing code does not allow viewing. Make a new one on the hub.',
     too_many_attempts: 'Too many attempts. Wait a minute, then try again.',
@@ -102,7 +103,7 @@ export async function pairHub(attempt, cancellable = new Gio.Cancellable(), time
     }}, cancellable, timeout).catch(error => {
         if (!error.unreachable) throw error;
         const hosts = addresses.map(({url}) => url.replace(/^https?:\/\//, '')).join(' or ');
-        throw new Error(`Cannot reach the hub at ${hosts}. Both computers must share a network or VPN, and a firewall on the hub must allow the port.`);
+        throw new Error(`Cannot reach the hub at ${hosts}. Both computers must share a network or VPN, and a firewall on the hub must allow the port. A code older than 10 minutes no longer works.`);
     });
     if (PAIR_ERRORS[document?.error]) throw new Error(PAIR_ERRORS[document.error]);
     if (status !== 200 || !document) throw new Error(`No usagestat hub at this address (HTTP ${status})`);
@@ -168,50 +169,98 @@ export function validateHub(document) {
 }
 const pinOf = certificate => GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, new GLib.Bytes(certificate.certificate));
 
-// One request to one address. Throws `unreachable` errors while another address may do better.
-async function send(address, pin, {method, path, token, body}, cancellable) {
-    const unreachable = () => Object.assign(new Error('Hub unreachable'), {unreachable: true});
+const unreachable = () => Object.assign(new Error('Hub unreachable'), {unreachable: true});
+const finish = (start, end) => new Promise((resolve, reject) => start((source, result) => {
+    try { resolve(end(source, result)); } catch { reject(unreachable()); }
+}));
+const MAX_BYTES = 8 * 1024 * 1024;
+
+// Reads to the end, or until `done` says the bytes so far are enough.
+async function readBytes(stream, cancellable, done = () => false) {
+    let chunks = [], size = 0;
+    while (true) {
+        const bytes = await finish(callback => stream.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, cancellable, callback),
+            (source, result) => source.read_bytes_finish(result).get_data());
+        size += bytes.length;
+        if (size > MAX_BYTES) throw new Error('Hub document exceeds 8 MiB');
+        if (bytes.length) chunks.push(bytes);
+        if (!bytes.length || done(chunks, size)) break;
+    }
+    const all = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.length; }
+    return all;
+}
+
+// The hub's own listener. GLib reports certificates through signals, sometimes on
+// a thread where GJS blocks every callback, so a check there can be skipped. This
+// opens the connection itself and sends nothing before it has compared the pin.
+async function sendPinned(url, pin, {method, path, token, body}, cancellable, connected) {
+    const uri = GLib.Uri.parse(url, GLib.UriFlags.NONE);
+    const host = uri.get_host(), port = uri.get_port() > 0 ? uri.get_port() : 443;
+    const client = new Gio.SocketClient({tls: true, enable_proxy: false, tls_validation_flags: Gio.TlsCertificateFlags.NO_FLAGS});
+    const connection = await finish(callback => client.connect_async(Gio.NetworkAddress.new(host, port), cancellable, callback),
+        (source, result) => source.connect_finish(result));
+    try {
+        connected();
+        const secure = connection instanceof Gio.TcpWrapperConnection ? connection.get_base_io_stream() : connection;
+        const certificate = secure instanceof Gio.TlsConnection ? secure.get_peer_certificate() : null;
+        if (!certificate || pinOf(certificate) !== pin) throw unreachable();
+        const content = body ? new TextEncoder().encode(JSON.stringify(body)) : new Uint8Array();
+        const head = new TextEncoder().encode([`${method} ${uri.get_path()}/v1/hub/${path} HTTP/1.1`,
+            `Host: ${host.includes(':') ? `[${host}]` : host}:${port}`, 'Connection: close',
+            ...token ? [`Authorization: Bearer ${token}`] : [],
+            ...body ? ['Content-Type: application/json', `Content-Length: ${content.length}`] : [], '', ''].join('\r\n'));
+        const request = new Uint8Array(head.length + content.length);
+        request.set(head); request.set(content, head.length);
+        await finish(callback => connection.get_output_stream().write_all_async(request, GLib.PRIORITY_DEFAULT, cancellable, callback),
+            (source, result) => source.write_all_finish(result));
+        let start = -1, length = -1, status = 0, received = '';
+        const answer = await readBytes(connection.get_input_stream(), cancellable, (chunks, size) => {
+            if (start < 0) {
+                received += Array.from(chunks.at(-1), byte => String.fromCharCode(byte)).join('');
+                const end = received.indexOf('\r\n\r\n');
+                if (end < 0) return size > 65536;
+                start = end + 4;
+                const lines = received.slice(0, end).split('\r\n');
+                status = Number(/^HTTP\/1\.[01] (\d{3})( |$)/.exec(lines[0])?.[1]) || 0;
+                length = Number(lines.map(line => /^content-length: *(\d+) *$/i.exec(line)?.[1]).find(Boolean) ?? -1);
+            }
+            return length < 0 || size >= start + length;
+        });
+        if (!status || length < 0 || answer.length < start + length) throw unreachable();
+        return {status, bytes: answer.subarray(start, start + length)};
+    } finally { connection.close_async(GLib.PRIORITY_DEFAULT, null, null); }
+}
+
+async function sendPublic(url, {method, path, token, body}, cancellable, connected) {
     const session = new Soup.Session();
-    const message = Soup.Message.new(method, `${address.url}/v1/hub/${path}`);
+    const message = Soup.Message.new(method, `${url}/v1/hub/${path}`);
     message.set_flags(Soup.MessageFlags.NO_REDIRECT);
     if (token) message.get_request_headers().append('Authorization', `Bearer ${token}`);
     if (body) message.set_request_body_from_bytes('application/json', new GLib.Bytes(new TextEncoder().encode(JSON.stringify(body))));
-    const attempt = new Gio.Cancellable();
-    const stop = cancellable.connect(() => attempt.cancel());
-    if (address.trust === 'pin') {
-        session.proxy_resolver = null;
-        // GLib asks only about certificates the system would refuse, so one that
-        // it trusts must be compared as well. Both run before the request is sent.
-        message.connect('accept-certificate', (_message, certificate) => pinOf(certificate) === pin);
-        message.connect('notify::tls-peer-certificate', () => {
-            const certificate = message.get_tls_peer_certificate();
-            if (certificate && pinOf(certificate) !== pin) attempt.cancel();
-        });
-    }
-    let timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, CONNECT_SECONDS, () => { timer = 0; attempt.cancel(); return GLib.SOURCE_REMOVE; });
-    const connected = () => { if (timer) GLib.source_remove(timer); timer = 0; };
     message.connect('starting', connected);
     let stream;
     try {
-        stream = await new Promise((resolve, reject) => session.send_async(message, GLib.PRIORITY_DEFAULT, attempt,
-            (source, result) => { try { resolve(source.send_finish(result)); } catch { reject(unreachable()); } }));
-        const status = message.get_status();
+        stream = await finish(callback => session.send_async(message, GLib.PRIORITY_DEFAULT, cancellable, callback),
+            (source, result) => source.send_finish(result));
+        return {status: message.get_status(), bytes: await readBytes(stream, cancellable)};
+    } finally { stream?.close(null); session.abort(); }
+}
+
+// One request to one address. Throws `unreachable` errors while another address may do better.
+async function send(address, pin, request, cancellable) {
+    const attempt = new Gio.Cancellable();
+    const stop = cancellable.connect(() => attempt.cancel());
+    let timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, CONNECT_SECONDS, () => { timer = 0; attempt.cancel(); return GLib.SOURCE_REMOVE; });
+    const connected = () => { if (timer) GLib.source_remove(timer); timer = 0; };
+    try {
+        const {status, bytes} = address.trust === 'pin' ? await sendPinned(address.url, pin, request, attempt, connected)
+            : await sendPublic(address.url, request, attempt, connected);
         if ([502, 503, 504].includes(status)) throw unreachable();
-        const chunks = []; let size = 0;
-        while (true) {
-            const bytes = await new Promise((resolve, reject) => stream.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, attempt,
-                (source, result) => { try { resolve(source.read_bytes_finish(result).get_data()); } catch { reject(unreachable()); } }));
-            if (!bytes.length) break;
-            size += bytes.length;
-            if (size > 8 * 1024 * 1024) throw new Error('Hub document exceeds 8 MiB');
-            chunks.push(bytes);
-        }
-        const bytes = new Uint8Array(size); let offset = 0;
-        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
         let document = null;
         try { document = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)); } catch { /* Not a hub. */ }
         return {status, document, address: address.url};
-    } finally { connected(); cancellable.disconnect(stop); stream?.close(null); session.abort(); }
+    } finally { connected(); cancellable.disconnect(stop); }
 }
 
 // Tries the address that worked last, then the others, until a hub answers.
@@ -231,7 +280,7 @@ async function askHub({pin, addresses, last}, request, cancellable, timeout) {
             if (limit.is_cancelled()) break;
         }
         if (other) return other;
-        throw failure || Object.assign(new Error('Hub unreachable'), {unreachable: true});
+        throw failure || unreachable();
     } finally { if (timer) GLib.source_remove(timer); cancellable.disconnect(stop); }
 }
 
