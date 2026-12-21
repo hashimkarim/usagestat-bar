@@ -18,7 +18,7 @@ case "${DISTRO:?Select fedora, ubuntu or arch}" in
         apt-get update
         apt-get install -y --no-install-recommends debhelper build-essential python3 libglib2.0-bin \
             libgtk-3-dev libjson-glib-dev libxfce4panel-2.0-dev budgie-core-dev libpeas-dev \
-            gjs gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-rsvg-2.0 python3-gi dbus-x11 xvfb
+            gjs gir1.2-soup-3.0 gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-rsvg-2.0 python3-gi dbus-x11 xvfb
         cd /tmp/prepared/deb/usagestat-bar-*
         dpkg-buildpackage -us -uc -b
         dpkg-buildpackage -us -uc -S -d
