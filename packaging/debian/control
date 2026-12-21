@@ -2,7 +2,7 @@ Source: usagestat-bar
 Section: utils
 Priority: optional
 Maintainer: Hashim Karim <hashimkarim@users.noreply.github.com>
-Build-Depends: debhelper-compat (= 13), python3, gjs, gir1.2-rsvg-2.0, libglib2.0-bin, libgtk-3-dev, libjson-glib-dev, libxfce4panel-2.0-dev, budgie-core-dev, libpeas-dev
+Build-Depends: debhelper-compat (= 13), python3, gjs, gir1.2-soup-3.0, gir1.2-rsvg-2.0, libglib2.0-bin, libgtk-3-dev, libjson-glib-dev, libxfce4panel-2.0-dev, budgie-core-dev, libpeas-dev
 Standards-Version: 4.6.2
 Homepage: https://github.com/hashimkarim/usagestat-bar
 Rules-Requires-Root: no
