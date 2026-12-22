@@ -433,6 +433,32 @@ export default class BaselineDriver extends Extension {
                 await app._indicator.refresh();
             }
         });
+        await check('a refresh skips what was edited while it read the configuration', async () => {
+            const {UsageStore} = await import(`file://${app.path}/shell/usageStore.js`);
+            const store = new UsageStore(app._indicator.settings, app._indicator.display, () => {});
+            try {
+                const reads = [], fetched = [];
+                store.source = 'local';
+                store._readSetup = () => new Promise(resolve => reads.push(providers =>
+                    resolve({binary: null, configFile: '', providers})));
+                store._fetchUsage = async provider => fetched.push(provider.customCommand);
+                const [kept, whole, partial] = [['kept', 'kept'], ['edited', 'whole'], ['edited', 'who']]
+                    .map(([id, customCommand]) => ({id, customCommand}));
+                const refreshed = store.refresh();
+                const reloaded = store.reloadProviders();
+                reads[1]([kept, partial]);
+                reads[0]([kept, whole]);
+                await Promise.all([refreshed, reloaded]);
+                equal(store.providers.map(provider => provider.customCommand), ['kept', 'who']);
+                equal(fetched, ['kept']);
+                const next = store.refresh();
+                reads[2]([kept, whole]);
+                await next;
+                equal(fetched, ['kept', 'kept', 'whole']);
+            } finally {
+                store.destroy();
+            }
+        });
         await check('a new store has no source until it has looked for a configuration', async () => {
             const {UsageStore} = await import(`file://${app.path}/shell/usageStore.js`);
             const {settings, display} = app._indicator;

@@ -210,15 +210,17 @@ export class UsageStore {
 
     /**
      * Reads which CLI and providers to use, or null once cancelled. When the
-     * settings change meanwhile, every caller gets the newest answer.
+     * settings change meanwhile, the newest answer is shown, but `providers` are
+     * the ones this call found.
      */
     async _loadProviders(cancellable) {
-        let reading, setup;
+        let reading, setup, found;
         this._reading = this._readSetup(cancellable);
         do {
             reading = this._reading;
             try {
                 setup = await reading;
+                found ??= setup.providers;
             } catch (error) {
                 if (cancellable.is_cancelled())
                     return null;
@@ -231,7 +233,7 @@ export class UsageStore {
         const previous = this.providers;
         this._setProviders(setup.providers);
         this._forgetReplaced(previous);
-        return setup;
+        return {...setup, providers: found};
     }
 
     /** Drops the readings of providers that were removed or are read in another way now. */
