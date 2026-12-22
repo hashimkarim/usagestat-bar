@@ -48,7 +48,10 @@ def release_asset(release):
     if (asset.get('browser_download_url') != url or not isinstance(digest, str)
             or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)):
         raise ValueError(f'{tag}: missing verified release URL or SHA-256 digest')
-    return {'version': version, 'archive': url, 'sha256': digest.removeprefix('sha256:')}
+    size = asset.get('size')
+    if not isinstance(size, int) or size <= 0:
+        raise ValueError(f'{tag}: missing release archive size')
+    return {'version': version, 'archive': url, 'sha256': digest.removeprefix('sha256:'), 'size': size}
 
 
 def latest_release():
@@ -155,7 +158,7 @@ def main():
             counts = validate_bundle(ROOT, release['version'])
             print(f'provider-icons v{release["version"]} is current: {counts[0]} marks, {counts[1]} SVG variants')
             return 0
-        counts = refresh(ROOT, release, fetch(release['archive'], 4_000_000))
+        counts = refresh(ROOT, release, fetch(release['archive'], release['size']))
         print(f'Updated to provider-icons v{release["version"]}: {counts[0]} marks, {counts[1]} SVG variants; SHA-256 verified, Polybar font rebuilt')
         return 0
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:

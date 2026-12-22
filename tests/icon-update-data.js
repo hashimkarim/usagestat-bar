@@ -11,7 +11,7 @@ for (const file of validateIconCatalog(catalog, catalog.packageVersion)) {
     try {
         const bytes = sanitizeIconSvg(Gio.File.new_for_path(`${root}/assets/provider-icons/${file}`).load_contents(null)[1]);
         const loader = GdkPixbuf.PixbufLoader.new_with_type('svg');
-        loader.set_size(1, 1); loader.write(bytes); loader.close();
+        loader.set_size(64, 64); loader.write(bytes); loader.close();
     }
     catch (error) { throw new Error(`${file}: ${error.message}`); }
 }

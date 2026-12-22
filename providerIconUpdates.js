@@ -218,7 +218,8 @@ export class ProviderIconUpdater {
                     this.cancel.set_error_if_cancelled();
                     const loader = GdkPixbuf.PixbufLoader.new_with_type('svg');
                     try {
-                        loader.set_size(1, 1);
+                        // Large enough that a wide logo's height never rounds to zero.
+                        loader.set_size(64, 64);
                         loader.write(bytes);
                         loader.close();
                     } catch (error) {

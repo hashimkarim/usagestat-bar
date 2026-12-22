@@ -12,10 +12,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='usagestat-runtime-icons.') as temp:
     root = Path(temp)
-    icon = {'name': 'Future Model', 'monochrome': 'future.svg', 'alternatives': ['future'], 'searchTerms': ['tomorrow'], 'colourTheme': []}
+    icon = {'name': 'Future Model', 'monochrome': 'future.svg', 'alternatives': ['future'], 'searchTerms': ['tomorrow'], 'colourTheme': [],
+            'artworks': {'text': {'monochrome': 'future-text.svg'}}}
     catalog = {'version': 1, 'packageVersion': '999.0.0', 'icons': {'future': icon}, 'aliases': {'future-model': 'future'}}
     files = {'package.json': json.dumps({'name': '@agenticdriver/provider-icons', 'version': '999.0.0'}),
              'manifest.json': json.dumps(catalog), 'assets/future.svg': '<svg viewBox="0 0 24 24"><circle r="4" cx="12" cy="12"/></svg>',
+             # A wide logo without a width or height must not reject the release.
+             'assets/future-text.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 10"><path d="M0 0h120v10H0z"/></svg>',
              'LICENSE': 'MIT', 'NOTICE': 'Offline test fixture', 'index.js': 'throw new Error("Must never execute")'}
     files['fonts/glyphs.json'] = json.dumps({'generic': 0x100000, 'future': 0x100001})
     files['fonts/UsageStatProviderIcons.ttf'] = (ROOT / 'platforms/polybar/UsageStatProviderIcons.ttf').read_bytes()

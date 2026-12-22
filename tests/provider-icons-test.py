@@ -58,7 +58,7 @@ class IconUpdates(unittest.TestCase):
         (self.root / 'unrelated').write_text('preserve me')
         self.data = archive()
         self.release = {'version': '9.2.3', 'archive': 'https://github.com/agenticdriver/provider-icons/releases/download/v9.2.3/agenticdriver-provider-icons-9.2.3.tgz',
-                        'sha256': hashlib.sha256(self.data).hexdigest()}
+                        'sha256': hashlib.sha256(self.data).hexdigest(), 'size': len(self.data)}
 
     def snapshot(self):
         return {str(path.relative_to(self.root)): path.read_bytes() for path in self.root.rglob('*')
@@ -68,7 +68,7 @@ class IconUpdates(unittest.TestCase):
     def metadata(self):
         return {'tag_name': 'v9.2.3', 'draft': False, 'prerelease': False, 'assets': [
             {'name': 'agenticdriver-provider-icons-9.2.3.tgz', 'browser_download_url': self.release['archive'],
-             'digest': 'sha256:' + self.release['sha256']}]}
+             'digest': 'sha256:' + self.release['sha256'], 'size': self.release['size']}]}
 
     def run_main(self, *args):
         with patch.object(updater, 'ROOT', self.root), patch.object(updater, 'latest_release', return_value=self.release), \
@@ -80,9 +80,14 @@ class IconUpdates(unittest.TestCase):
         for key in ['draft', 'prerelease']:
             value = self.metadata(); value[key] = True
             with self.assertRaises(ValueError): updater.release_asset(value)
-        for field, value in [('digest', ''), ('digest', None), ('digest', 'sha256:bad'), ('browser_download_url', 'https://example.test/archive.tgz')]:
+        for field, value in [('digest', ''), ('digest', None), ('digest', 'sha256:bad'), ('size', None), ('size', 0), ('browser_download_url', 'https://example.test/archive.tgz')]:
             metadata = self.metadata(); metadata['assets'][0][field] = value
             with self.assertRaises(ValueError): updater.release_asset(metadata)
+
+    def test_download_is_bounded_by_the_published_size(self):
+        with patch.object(updater, 'fetch', return_value=self.data) as fetch:
+            self.assertEqual(self.run_main(), 0)
+        fetch.assert_called_once_with(self.release['archive'], len(self.data))
 
     def test_missing_or_ambiguous_assets_are_errors(self):
         for assets in [[], self.metadata()['assets'] * 2]:
