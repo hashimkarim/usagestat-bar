@@ -404,6 +404,35 @@ export default class BaselineDriver extends Extension {
                 await app._indicator.refresh();
             }
         });
+        await check('a command edited during a refresh does not run before the next one', async () => {
+            const {settings, store} = app._indicator;
+            const file = Gio.File.new_for_path(`${GLib.get_user_config_dir()}/usagestat/config.toml`);
+            const original = new TextDecoder().decode(file.load_contents(null)[1]);
+            const write = text => file.replace_contents(new TextEncoder().encode(text), null, false,
+                Gio.FileCreateFlags.NONE, null);
+            const path = settings.get_string('usagestat-cli-path');
+            const out = GLib.getenv('USAGESTAT_TEST_OUTPUT_DIR');
+            const marker = Gio.File.new_for_path(`${out}/edited-command-ran`);
+            const command = `touch ${GLib.shell_quote(marker.get_path())}`;
+            const work = () => store.provider('codex:fixture-work');
+            try {
+                settings.set_string('usagestat-cli-path', `${out}/other-usagestat`);
+                await this._until(() => store.loading && store._binary !== path, 'the slow CLI');
+                write(original.replace('source = "api"', `source = "custom"\ncustomCommand = ${JSON.stringify(command)}`));
+                await this._until(() => work()?.customCommand === command, 'the edited command');
+                assert(store.loading, 'The refresh ended before the edit');
+                await this._until(() => !store.loading, 'the refresh');
+                assert(!marker.query_exists(null), 'The running refresh ran the edited command');
+                settings.set_string('usagestat-cli-path', path);
+                await this._until(() => !store.loading, 'the next refresh');
+                assert(marker.query_exists(null), 'The next refresh did not run the edited command');
+            } finally {
+                settings.set_string('usagestat-cli-path', path);
+                write(original);
+                await this._until(() => work()?.source === 'api' && !store.loading, 'the usual configuration');
+                await app._indicator.refresh();
+            }
+        });
         await check('a new store has no source until it has looked for a configuration', async () => {
             const {UsageStore} = await import(`file://${app.path}/shell/usageStore.js`);
             const {settings, display} = app._indicator;

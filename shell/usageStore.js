@@ -270,12 +270,11 @@ export class UsageStore {
         const {binary, configFile, providers} = setup;
         const options = {binary, configFile, pluginDir: this._settings.get_string('usagestat-plugin-dir')};
         await this._loadManifests(options, cancellable);
-        for (const key of providers.map(providerKey)) {
+        for (const provider of providers) {
             if (cancellable.is_cancelled())
                 return;
-            // The configuration may have been edited since the refresh began.
-            const provider = this.provider(key);
-            if (provider)
+            // One edited since the refresh began waits for the next; its command may be half typed.
+            if (readsTheSame(provider, this.provider(providerKey(provider))))
                 await this._fetchUsage(provider, options, cancellable);
         }
     }
