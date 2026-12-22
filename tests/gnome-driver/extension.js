@@ -231,6 +231,7 @@ export default class BaselineDriver extends Extension {
                 await this._until(() => app._indicator.store.providers.find(p => p.id === 'codex' && !p.instanceId).iconPath === path,
                     'the changed configuration');
                 app._indicator.menu.open();
+                await this._until(() => app._indicator.logos._shown.get('codex logo')?.path === selected, 'the custom image');
                 await this._screenshot('08-custom-provider-icon');
                 const capture = GdkPixbuf.Pixbuf.new_from_file(`${GLib.getenv('USAGESTAT_TEST_OUTPUT_DIR')}/08-custom-provider-icon.png`);
                 const data = capture.get_pixels(), stride = capture.get_rowstride(), channels = capture.get_n_channels();
