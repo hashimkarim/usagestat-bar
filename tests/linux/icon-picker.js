@@ -187,6 +187,36 @@ app.connect('activate', () => {
             Gio.File.new_for_path(slow).delete(null);
             checks.push('cURL help that loads after its provider was disabled or deleted stays closed');
         }
+        {
+            const read = name => new TextDecoder().decode(GLib.file_get_contents(
+                `${GLib.get_user_config_dir()}/${name}/config.toml`)[1]);
+            const developer = `${GLib.get_tmp_dir()}/usagestat-dev-${GLib.uuid_string_random()}`;
+            Gio.File.new_for_path(developer).make_symbolic_link(fixture, null);
+            GLib.mkdir_with_parents(`${GLib.get_user_config_dir()}/usagestat-dev`, 0o700);
+            GLib.file_set_contents(`${GLib.get_user_config_dir()}/usagestat-dev/config.toml`,
+                '[[providers]]\nid = "codex"\ndisplayName = "Developer"\n');
+            const shown = () => provider(page, 'codex').child.title;
+            const stable = read('usagestat');
+            const title = shown();
+            try {
+                const checked = page._checks._checks.values().next().value;
+                assert(checked, 'No source was checked');
+                prefs.set_string('usagestat-cli-path', developer);
+                equal(shown(), 'Developer');
+                assert(![...page._checks._checks.values()].includes(checked), 'A check by the other CLI was kept');
+                entry(provider(page, 'codex'), 'Name', 'Renamed');
+                assert(read('usagestat-dev').includes('displayName = "Renamed"'), 'The edit was not saved');
+                equal(read('usagestat'), stable);
+            } finally {
+                prefs.set_string('usagestat-cli-path', fixture);
+            }
+            equal(shown(), title);
+            page.setup.save();
+            assert(read('usagestat-dev').includes('displayName = "Renamed"'), 'The stable settings replaced the others');
+            equal(read('usagestat'), stable);
+            Gio.File.new_for_path(developer).delete(null);
+            checks.push('switching between the stable and the development CLI keeps their settings apart');
+        }
         const bundled = {id: 'fixture-bundled', enabled: false};
         const extension = {id: 'fixture-extension', enabled: false};
         const customSource = {id: 'fixture-custom', enabled: false, customCommand: 'echo custom'};

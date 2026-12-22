@@ -45,7 +45,7 @@ class StatusRow {
     /** `level` is a key of STATUS_ICONS, or null for a plain text. */
     finish(level, text, tooltip = text) {
         this._setBusy(false);
-        this._icon.set({visible: Boolean(level), icon_name: STATUS_ICONS[level] ?? null, css_classes: [level ?? '']});
+        this._icon.set({visible: Boolean(level), icon_name: STATUS_ICONS[level] ?? null, css_classes: level ? [level] : []});
         this._label.set({label: text, tooltip_text: tooltip, css_classes: [level ?? 'dim-label']});
     }
 
@@ -147,7 +147,7 @@ export function binarySection(page, settings) {
             return new Gtk.FileDialog({
                 title: _('Select usagestat executable'),
                 initial_file: start ? Gio.File.new_for_path(start) : null,
-            }).open(window, null);
+            }).open(window, page.cancellable);
         },
     });
     section.watch(['usagestat-cli-path'], async () => {
@@ -187,7 +187,7 @@ export function pluginSection(page, settings, rescanned) {
         browse: (window, current) => new Gtk.FileDialog({
             title: _('Select usagestat plugin folder'),
             initial_folder: Gio.File.new_for_path(current || defaultPluginDir(settingsBinary(settings))),
-        }).select_folder(window, null),
+        }).select_folder(window, page.cancellable),
     });
     section.watch(['usagestat-cli-path', 'usagestat-plugin-dir'], async requested => {
         const binary = settingsBinary(settings);

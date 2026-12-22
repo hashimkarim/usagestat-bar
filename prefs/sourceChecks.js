@@ -77,6 +77,11 @@ export class SourceChecks {
             this._checks.delete(key);
     }
 
+    /** Another CLI may answer differently. */
+    forgetAll() {
+        this._checks.clear();
+    }
+
     /** Calls back once nobody typed for a while. */
     afterTyping(provider, callback) {
         this.stopWaiting(provider);
