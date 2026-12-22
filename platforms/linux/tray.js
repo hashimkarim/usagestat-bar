@@ -52,7 +52,7 @@ class Menu {
         this.object.export(connection, path);
     }
     entries() {
-        return [[1, 'Show usage', () => this.tray.actions.details(this.provider()?.key || '')], [2, 'Refresh', this.tray.actions.refresh],
+        return [[1, 'Show usage', () => this.tray.actions.details(this.provider()?.key || '')], [2, this.tray.state.source === 'hub' ? 'Refresh from hub' : 'Refresh', this.tray.actions.refresh],
             [5, 'Tray settings', this.tray.actions.trayPreferences],
             [3, 'Preferences', () => this.tray.actions.preferences('')],
             ...this.tray.state.providers.filter(p => !p.parent).map((p, i) => [100 + i, `${p.name}: ${p.text}`, () => this.tray.actions.details(p.key)]),
@@ -108,9 +108,10 @@ class Item {
     get Title() { return this.provider?.name || 'UsageStat Bar'; }
     get Status() { return this.provider?.error ? 'NeedsAttention' : 'Active'; }
     get ToolTip() {
-        const description = this.provider?.error || [this.provider?.text,
+        const state = this.tray.state;
+        const description = this.provider?.error || [state?.connection, this.provider?.text, ...(this.provider?.notes || []),
             ...(this.provider?.windows || []).map(window => `${window.label}: ${window.text}`)].filter(Boolean).join('\n');
-        return ['', [], this.Title, description || 'Set up providers'];
+        return ['', [], this.Title, description || state?.emptyMessage || 'Set up providers'];
     }
     update(provider) {
         const title = this.Title, status = this.Status, tooltip = JSON.stringify(this.ToolTip);

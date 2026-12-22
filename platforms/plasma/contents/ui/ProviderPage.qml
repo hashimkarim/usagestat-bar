@@ -8,6 +8,9 @@ ColumnLayout {
     required property var provider
     property string updatedAt: ""
     property bool refreshing: false
+    property string connection: ""
+    // A hub entry keeps its costs and limits beside an error.
+    readonly property bool hideUsage: !!provider.error && !provider.hub
     signal configure(string key)
     spacing: 11
 
@@ -92,6 +95,26 @@ ColumnLayout {
         font.pixelSize: 12
         opacity: 0.65
     }
+    PlasmaComponents.Label {
+        visible: !page.provider.parent && !!text
+        text: page.connection
+        textFormat: Text.PlainText
+        color: Kirigami.Theme.neutralTextColor
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+    }
+    Repeater {
+        model: page.provider.notes || []
+        delegate: PlasmaComponents.Label {
+            required property string modelData
+            text: modelData
+            textFormat: Text.PlainText
+            font.pixelSize: 12
+            opacity: 0.65
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+    }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Kirigami.Theme.textColor; opacity: 0.12 }
     PlasmaComponents.Label {
         text: page.provider.serviceStatus && !["none", "unknown"].includes(page.provider.serviceStatus.indicator)
@@ -112,8 +135,9 @@ ColumnLayout {
     }
     PlasmaComponents.BusyIndicator { visible: page.provider.loading; running: visible; Layout.alignment: Qt.AlignHCenter }
     Repeater {
-        model: page.provider.error ? [] : page.provider.windows
+        model: page.hideUsage ? [] : page.provider.windows
         delegate: ColumnLayout {
+            opacity: page.provider.stale ? 0.6 : 1
             required property var modelData
             Layout.fillWidth: true
             spacing: 7
@@ -154,7 +178,7 @@ ColumnLayout {
         opacity: 0.65
     }
     PlasmaComponents.Label {
-        visible: !page.provider.error && !!page.provider.pace
+        visible: !page.hideUsage && !!page.provider.pace
         text: page.provider.pace && page.provider.pace.stage ? "Pace: " + page.provider.pace.stage.replace(/_/g, " ") : ""
         textFormat: Text.PlainText
         font.pixelSize: 12
@@ -162,7 +186,7 @@ ColumnLayout {
         Layout.fillWidth: true
     }
     Repeater {
-        model: page.provider.error ? [] : (page.provider.badges || []).concat(page.provider.lines || [])
+        model: page.hideUsage ? [] : (page.provider.badges || []).concat(page.provider.lines || [])
         delegate: PlasmaComponents.Label {
             required property var modelData
             text: [modelData.label, modelData.value || modelData.text].filter(Boolean).join(": ")
@@ -174,12 +198,12 @@ ColumnLayout {
         }
     }
     ColumnLayout {
-        visible: !page.provider.error && !!page.provider.cost && page.provider.cost.lines.length > 0
+        visible: !page.hideUsage && !!page.provider.cost && page.provider.cost.lines.length > 0
         Layout.fillWidth: true
         spacing: 7
         PlasmaComponents.Label { text: "Cost"; font.pixelSize: 14; font.weight: Font.Bold }
         Repeater {
-            model: !page.provider.error && page.provider.cost ? page.provider.cost.lines : []
+            model: !page.hideUsage && page.provider.cost ? page.provider.cost.lines : []
             delegate: RowLayout {
                 required property var modelData
                 Layout.fillWidth: true
@@ -201,13 +225,13 @@ ColumnLayout {
         }
     }
     PlasmaComponents.Label {
-        visible: !page.provider.error && page.provider.credits !== null
+        visible: !page.hideUsage && page.provider.credits !== null
         text: "Credits: " + page.provider.credits + " left"
         font.pixelSize: 12
         font.weight: Font.DemiBold
     }
     PlasmaComponents.Label {
-        visible: !page.provider.error && page.provider.codeReview !== null
+        visible: !page.hideUsage && page.provider.codeReview !== null
         text: "Code review: " + Math.round(page.provider.codeReview) + "% left"
         font.pixelSize: 12
         font.weight: Font.DemiBold

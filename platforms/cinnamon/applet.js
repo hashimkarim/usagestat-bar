@@ -82,7 +82,7 @@ class UsageStatApplet extends Applet.Applet {
     _render(state) {
         if (this._closed) return;
         this._state = state;
-        this.set_applet_tooltip(state.providers.filter(p => !p.parent).map(p => p.name + ': ' + (p.error || p.text)).join('\n') || 'UsageStat — set up providers');
+        this.set_applet_tooltip((state.connection ? state.connection + '\n' : '') + state.providers.filter(p => !p.parent).map(p => p.name + ': ' + (p.error || p.text)).join('\n') || state.emptyMessage || 'UsageStat — set up providers');
         try {
             const foreground = this.actor.get_theme_node().get_foreground_color();
             const vertical = [St.Side.LEFT, St.Side.RIGHT].includes(this._orientation);

@@ -2,6 +2,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {fetchProviderUsage, fetchProviderManifests, findAiUsage, normalizeBackendSnapshot} from '../../cli.js';
 import {configPath, loadConfig, enabledProviders, providerKey, providerDisplayName} from '../../config.js';
+import {HubSource, hubNotes, hubProvider, httpsUrl, selectedSource} from '../../hub.js';
 import {jsonSetting} from './settings.js';
 import {PROVIDER_DASHBOARD_URLS, selectedProviderIcon} from '../../providerMetadata.js';
 
@@ -51,11 +52,16 @@ export function windows(usage = {}) {
 export function selectedUsage(usage, options = {}) {
     const visible = windows(usage).filter(window => !(options.hiddenWindows || []).includes(window.id));
     const tier = options.panelUsageTier || 'primary';
-    const selected = visible.find(window => window.id === tier);
+    // Hub windows carry their own id; only the default is positional.
+    const selected = visible.find(window => window.id === tier)
+        || TIERS.includes(tier) && usage?.[tier]?.id && visible.find(window => window.id === usage[tier].id);
     if (selected) return selected.usedPercent;
+    // A chosen limit that just reset must not be replaced by another one.
+    if (usage?.resetWindows?.length && tier !== 'auto' && !TIERS.includes(tier)
+        && !(options.hiddenWindows || []).includes(tier)) return null;
     const cost = visible.find(window => window.id === 'extraUsage');
     if (usage?.primary?.usedPercent >= 100 && cost) return cost.usedPercent;
-    const standard = visible.filter(window => TIERS.includes(window.id));
+    const standard = visible.filter(window => TIERS.includes(window.id) || TIERS.some(tier => usage?.[tier]?.id === window.id));
     return standard.length ? standard.reduce((sum, window) => sum + clamp(window.usedPercent), 0) / standard.length : null;
 }
 
@@ -100,9 +106,24 @@ export class Model {
         this.revision = 0;
         this.timer = 0;
         this.closed = false;
+        this.hub = new HubSource(settings, received => {
+            this.reload();
+            for (const entry of received || []) {
+                this.rememberWindows(entry.key, entry.snapshot);
+                if (!entry.stale && !entry.snapshot.resetWindows.length) this.checkThreshold(hubProvider(entry), entry.snapshot);
+            }
+            this.emit();
+        });
         this.reload();
         this.settingsId = settings.connect('changed', (_settings, key) => {
             if (key === 'provider-usage-windows') return;
+            if (['usage-source', 'source-selected'].includes(key) && selectedSource(this.settings) !== this.source) {
+                this.cancellable.cancel();
+                this.hub.reset();
+                for (const map of [this.usage, this.errors, this.previousThreshold, this.manifests]) map.clear();
+                this.reload();
+                this.refresh();
+            }
             if (['usagestat-cli-path', 'usagestat-plugin-dir'].includes(key)) {
                 this.cancellable.cancel();
                 this.pendingRefresh = true;
@@ -116,14 +137,20 @@ export class Model {
     }
 
     reload() {
+        this.source = selectedSource(this.settings);
+        if (this.source !== 'local') {
+            this.monitor?.cancel();
+            this.monitor = this.monitoredPath = null;
+            const entries = this.source === 'hub' ? this.hub.entries() : [];
+            this.providers = entries.map(hubProvider);
+            this.usage = new Map(entries.map(entry => [entry.key, entry.snapshot]));
+            this.chooseActive();
+            return;
+        }
         const binary = findAiUsage(this.settings.get_string('usagestat-cli-path')) || '';
         this.configFile = configPath(binary);
         this.providers = enabledProviders(loadConfig(binary));
-        const visible = this.providers.filter(p => !p.tabParent);
-        if (!visible.some(p => providerKey(p) === this.active)) {
-            const pins = jsonSetting(this.settings, 'panel-pinned-providers', []);
-            this.active = pins.find(key => visible.some(p => providerKey(p) === key)) || (visible[0] ? providerKey(visible[0]) : '');
-        }
+        this.chooseActive();
         if (this.monitoredPath !== this.configFile) {
             this.monitor?.cancel();
             this.monitoredPath = this.configFile;
@@ -140,6 +167,13 @@ export class Model {
         }
     }
 
+    chooseActive() {
+        const visible = this.providers.filter(p => !p.tabParent);
+        if (visible.some(p => providerKey(p) === this.active)) return;
+        const pins = jsonSetting(this.settings, 'panel-pinned-providers', []);
+        this.active = pins.find(key => visible.some(p => providerKey(p) === key)) || (visible[0] ? providerKey(visible[0]) : '');
+    }
+
     schedule() {
         if (this.timer) GLib.source_remove(this.timer);
         this.timer = 0;
@@ -152,9 +186,16 @@ export class Model {
 
     async refresh() {
         if (this.closed) return;
+        if (this.source === 'setup') return;
+        if (this.source === 'hub') {
+            const done = this.hub.refresh();
+            this.emit();
+            return done;
+        }
         if (this.loading) { this.pendingRefresh = true; return; }
         this.pendingRefresh = false;
         this.cancellable = new Gio.Cancellable();
+        const cancellable = this.cancellable;
         this.reload();
         this.loading = true;
         this.emit();
@@ -162,16 +203,16 @@ export class Model {
             pluginDir: this.settings.get_string('usagestat-plugin-dir'), configFile: this.configFile};
         try {
             try {
-                this.manifests = new Map((await fetchProviderManifests(this.cancellable, options)).map(p => [p.id, p]));
+                this.manifests = new Map((await fetchProviderManifests(cancellable, options)).map(p => [p.id, p]));
             } catch { /* Bundled metadata remains available. */ }
             // A small fixed concurrency bound avoids one provider delaying every other indicator.
             const queue = [...this.providers];
             const worker = async () => {
-                while (queue.length && !this.cancellable.is_cancelled()) {
+                while (queue.length && !cancellable.is_cancelled()) {
                     const provider = queue.shift();
                     const key = providerKey(provider);
                     const publish = snapshot => {
-                        if (this.cancellable.is_cancelled() || this.closed) return;
+                        if (cancellable.is_cancelled() || this.closed) return;
                         snapshot = normalizeBackendSnapshot(snapshot, provider.id);
                         this.usage.set(key, snapshot);
                         this.errors.delete(key);
@@ -179,17 +220,17 @@ export class Model {
                         this.checkThreshold(provider, snapshot);
                     };
                     try {
-                        const snapshot = await fetchProviderUsage(provider, this.cancellable, {...options, onUsage: partial => {
+                        const snapshot = await fetchProviderUsage(provider, cancellable, {...options, onUsage: partial => {
                             // Retain existing totals during refresh so the cost
                             // section does not disappear while new totals load.
                             const cost = partial.usage?.costSummary || this.usage.get(key)?.usage?.costSummary;
                             publish({...partial, usage: {...partial.usage, costSummary: cost}});
                             this.emit();
                         }});
-                        if (this.cancellable.is_cancelled()) break;
+                        if (cancellable.is_cancelled()) break;
                         publish(snapshot);
                     } catch (error) {
-                        if (this.cancellable.is_cancelled()) break;
+                        if (cancellable.is_cancelled()) break;
                         this.errors.set(key, error.message || String(error));
                     }
                     this.emit();
@@ -213,6 +254,7 @@ export class Model {
         for (const item of usage.extraTextLines || []) labels[`text:${item.label || item.value}`] = item.label || item.value;
         for (const item of usage.badges || []) labels[`badge:${item.label || item.text}`] = item.label || item.text;
         const all = jsonSetting(this.settings, 'provider-usage-windows');
+        if (usage.resetWindows?.length) Object.assign(labels, {...all[key], ...labels});
         if (JSON.stringify(all[key]) !== JSON.stringify(labels))
             this.settings.set_string('provider-usage-windows', JSON.stringify({...all, [key]: labels}));
     }
@@ -251,6 +293,8 @@ export class Model {
         const mode = settings.get_string('display-mode');
         const list = thresholds(settings);
         const usageSettings = jsonSetting(settings, 'provider-usage-settings');
+        const hub = this.source === 'hub';
+        const loading = hub ? this.hub.loading : this.loading;
         const providers = this.providers.map(config => {
             const key = providerKey(config);
             const snapshot = this.usage.get(key);
@@ -259,15 +303,15 @@ export class Model {
             const hidden = options.hiddenWindows || [];
             const used = selectedUsage(usage, options);
             const errorBadge = (usage.badges || []).find(b => /error/i.test(b.label) && /red|error/i.test(b.color));
-            const error = this.errors.get(key) || snapshot?.error?.message || (errorBadge ? errorBadge.text : '') || '';
+            const error = hub ? snapshot.error : this.errors.get(key) || snapshot?.error?.message || (errorBadge ? errorBadge.text : '') || '';
             const manifest = this.manifests.get(config.id) || {};
             const cost = hidden.includes('costSummary') ? null : usage.costSummary || null;
             const view = {key, id: config.id, name: providerDisplayName(config), parent: config.tabParent || '',
                 used, percent: used === null ? null : shown(used, mode), text: error ? 'Error' : used === null ? '—' : percentText(used, mode),
                 threshold: used === null ? null : thresholdAt(used, list),
                 color: safeColor(thresholdAt(used, list)?.color || settings.get_string('accent-color')),
-                error, loading: this.loading && !snapshot && !error, source: snapshot?.source || config.source || 'auto',
-                statusColor: statusColor(error, this.loading && !snapshot, snapshot?.status),
+                error, loading: loading && !snapshot && !error, source: hub ? snapshot.source || '' : snapshot?.source || config.source || 'auto',
+                statusColor: statusColor(error, loading && !snapshot, snapshot?.status),
                 plan: usage.plan || snapshot?.plan || '', updatedAt: usage.updatedAt || '', serviceStatus: snapshot?.status || null,
                 windows: windows(usage).filter(w => !hidden.includes(w.id)).map(w => ({...w, label: windowLabel(w),
                     percent: shown(w.usedPercent, mode), text: percentText(w.usedPercent, mode),
@@ -277,8 +321,8 @@ export class Model {
                             ? formatMoney(value, w.format.currency) : Number(value || 0).toLocaleString()).join(' / ') : '',
                     reset: resetText(w, settings.get_string('reset-time-format'))})),
                 cost: cost ? {...cost, lines: (cost.lines || []).map(line => ({...line,
-                    moneyText: formatMoney(line.cost, line.currency || cost.currency || 'USD'),
-                    tokensText: `${compactNumber(line.tokens)} tokens`}))} : null,
+                    moneyText: (line.costKnown === false ? '≥ ' : '') + formatMoney(line.cost, line.currency || cost.currency || 'USD'),
+                    tokensText: `${line.tokensKnown === false ? "≥ " : ""}${compactNumber(line.tokens)} tokens`}))} : null,
                 credits: hidden.includes('credits') ? null : snapshot?.credits?.remaining ?? null,
                 codeReview: hidden.includes('codeReview') ? null : snapshot?.openaiDashboard?.codeReviewRemainingPercent ?? null,
                 badges: (usage.badges || []).filter(b => !hidden.includes(`badge:${b.label || b.text}`)),
@@ -292,10 +336,14 @@ export class Model {
                 iconPath: config.iconPath || '',
                 iconId: selectedProviderIcon(config.id, options.iconSource, 'monochrome', manifest)?.id || config.id,
                 iconStyle: options.iconStyle || settings.get_string('provider-icon-style')};
+            if (hub) Object.assign(view, {hub, stale: snapshot.stale, notes: hubNotes(snapshot),
+                dashboardUrl: httpsUrl(view.dashboardUrl), statusUrl: httpsUrl(view.statusUrl)});
             return view;
         });
-        return {protocol: 1, revision: this.revision, active: this.active, loading: this.loading,
-            updatedAt: this.updatedAt || '', mode, providers,
+        return {protocol: 1, revision: this.revision, active: this.active, loading,
+            source: this.source, connection: hub ? this.hub.connectionText() : '',
+            emptyMessage: hub ? this.hub.emptyText() : this.source === 'setup' ? 'Choose a usage source' : '',
+            updatedAt: (hub ? this.usage.get(this.active)?.fetchedAt : this.updatedAt) || '', mode, providers,
             interaction: {panelScroll: settings.get_boolean('scroll-to-switch-provider'),
                 popupScroll: settings.get_boolean('scroll-popup-to-switch-provider')},
             popupAlignment: settings.get_string('popup-alignment'),
@@ -310,6 +358,7 @@ export class Model {
 
     close() {
         this.closed = true;
+        this.hub.dispose();
         this.cancellable.cancel();
         if (this.timer) GLib.source_remove(this.timer);
         if (this.debounce) GLib.source_remove(this.debounce);

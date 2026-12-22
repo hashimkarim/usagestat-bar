@@ -86,12 +86,16 @@ function textSvg(text, x, color) {
     return `<text x="${x}" y="19" fill="${color}" font-family="sans-serif" font-size="13">${escapeXml(text)}</text>`;
 }
 
+// Old readings keep their numbers, dimmed.
+const STALE = '<g opacity="0.5">';
+
 export function panelSvg(state) {
     const parts = [], appearance = state.appearance;
     let x = 2;
     for (const key of state.panel) {
         const provider = state.providers.find(p => p.key === key);
         if (!provider) continue;
+        if (provider.stale) parts.push(STALE);
         for (const component of appearance.components) {
             if (component === 'bar') {
                 const bars = usageBars(provider, appearance);
@@ -114,9 +118,10 @@ export function panelSvg(state) {
                 x += textWidth(label) + 6;
             }
         }
+        if (provider.stale) parts.push('</g>');
         x += appearance.spacing;
     }
-    if (!state.panel.length) { parts.push(textSvg('UsageStat · Set up providers', x, appearance.neutral)); x = 218; }
+    if (!state.panel.length) { parts.push(textSvg(emptyPanelText(state), x, appearance.neutral)); x = 218; }
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${Math.ceil(x)}" height="28" viewBox="0 0 ${Math.ceil(x)} 28">${parts.join('')}</svg>`;
 }
 
@@ -133,6 +138,7 @@ export function verticalPanelSvg(state) {
     for (const key of state.panel) {
         const provider = state.providers.find(item => item.key === key);
         if (!provider) continue;
+        if (provider.stale) parts.push(STALE);
         for (const component of appearance.components) {
             if (component === 'logo') {
                 parts.push(inlineLogo(provider, appearance, 8, y, 24, `vertical${y}_`));
@@ -156,6 +162,7 @@ export function verticalPanelSvg(state) {
                 y += size + 5;
             }
         }
+        if (provider.stale) parts.push('</g>');
         y += Math.max(6, appearance.spacing);
     }
     const height = Math.max(28, y);
@@ -277,6 +284,8 @@ export function renderFiles(state) {
     return state;
 }
 
+const emptyPanelText = state => state.source === 'hub' ? 'UsageStat · No hub data' : 'UsageStat · Set up providers';
+
 function initials(name = '') {
     const words = name.trim().split(/\s+/);
     return (words.length > 1 ? words.slice(0, 2).map(w => [...w][0]).join('') : [...name].slice(0, 2).join('')).toUpperCase();
@@ -296,12 +305,14 @@ export function panelText(state, polybar = false, markup = false) {
         return state.appearance.components.map(c => c === 'bar' ? meters : c === 'percent'
             ? color(p.error ? '!' : p.percent === null ? '—' : `${Math.round(clamp(p.percent))}%`, safeColor(p.error ? '#ff5f57' : p.color)) : c === 'text' ? clean(compactName(p.name))
             : c === 'logo' ? polybar ? providerGlyph(p) : clean(`[${initials(p.name)}]`) : '').filter(Boolean).join(' ');
-    }).join(' '.repeat(Math.max(1, Math.min(20, Math.round((state.appearance.spacing ?? 12) / 4))))) || 'UsageStat · Set up providers';
+    }).join(' '.repeat(Math.max(1, Math.min(20, Math.round((state.appearance.spacing ?? 12) / 4))))) || emptyPanelText(state);
 }
 
 export function waybarOutput(state) {
     const active = state.providers.find(p => p.key === state.active);
-    return {text: panelText(state, false, true), tooltip: escapeXml(state.providers.filter(p => !p.parent).map(p => `${p.name}: ${p.error || p.text}\n${(p.windows || []).map(w => `${w.label}: ${w.text}`).join('\n')}`).join('\n\n')),
+    return {text: panelText(state, false, true), tooltip: escapeXml([state.connection, ...state.providers.filter(p => !p.parent)
+        .map(p => [`${p.name}: ${p.error || p.text}`, ...(p.notes || []), ...(p.windows || []).map(w => `${w.label}: ${w.text}`)].join('\n'))]
+        .filter(Boolean).join('\n\n')),
         class: active?.error ? 'error' : state.loading ? 'loading' : active?.threshold ? ['threshold', active.threshold.id.replace(/[^a-zA-Z0-9_-]/g, '-')] : 'normal',
         percentage: Math.round(active?.percent || 0)};
 }

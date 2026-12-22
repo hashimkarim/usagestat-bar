@@ -67,6 +67,28 @@ gnome-extensions enable usagestat-bar@hashimkarim
 
 If the CLI is in a non-standard location, set `USAGESTAT_CLI=/path/to/usagestat` before GNOME Shell starts.
 
+## Show usage from another computer
+
+A computer without `usagestat` or provider logins can show what a
+[usagestat hub](https://github.com/Hashim-K/usagestat/blob/main/docs/remote-hub.md)
+has combined; that guide covers the hub side. Skip Step 1 above, then:
+
+1. On the hub, run `usagestat hub pair`. It prints a code that works once, for 10 minutes.
+2. Here, open **Preferences → Source**, choose **A hub**, paste the code and press **Pair**.
+
+The code contains the hub's addresses and the fingerprint of its certificate, so there is
+no address or token to enter. The bar tries each address, for example at home and over
+Tailscale, and talks only to the computer with that certificate.
+
+- The bar reads either this computer or one hub, never both, and does not fall
+  back. Pins and window choices of each are kept when you switch.
+- Providers are set up on the hub. Here you can only hide them.
+- If the hub cannot be reached, the last numbers stay with a warning and their age.
+- Costs use UTC days and cover all accounts of a provider. `≥` marks a total
+  that misses some usage.
+- The connection is stored in `~/.config/usagestat-bar/hubs`, readable only by you.
+  **Forget** removes it here; `usagestat hub remove` on the hub withdraws its access.
+
 ## What It Does
 
 - Shows a compact panel usage meter with remaining/used modes.

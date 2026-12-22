@@ -74,6 +74,10 @@ export default class BaselineDriver extends Extension {
             const {runInteractions} = await import('./interactions.js');
             return runInteractions(this);
         }
+        if (GLib.getenv('USAGESTAT_TEST_HUB') === '1') {
+            const {runHub} = await import('./hub.js');
+            return runHub(this);
+        }
         let app = await this._ready();
         Main.overview.hide();
         await delay(700);
