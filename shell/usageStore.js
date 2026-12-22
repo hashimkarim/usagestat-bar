@@ -276,7 +276,7 @@ export class UsageStore {
         for (const provider of providers) {
             if (cancellable.is_cancelled())
                 return;
-            // One edited since the refresh began waits for the next; its command may be half typed.
+            // One edited since the refresh began is left to the next one.
             if (readsTheSame(provider, this.provider(providerKey(provider))))
                 await this._fetchUsage(provider, options, cancellable);
         }

@@ -1,6 +1,6 @@
 import {configPath, DEFAULT_HIDDEN_IDS, PROVIDERS, providerBaseId, providerKey} from '../core/config.js';
 import {bundledProviderIds, loadConfig, saveConfig} from '../core/localSetup.js';
-import {runChecked, settingsBinary, usagestatArgv} from './command.js';
+import {runChecked, settingsBinary, settingsPluginDir, usagestatArgv} from './command.js';
 
 const SOURCES = ['auto', 'web', 'cli', 'oauth', 'api', 'local'];
 const PRESET_IDS = new Set(PROVIDERS.map(([id]) => id));
@@ -16,6 +16,7 @@ export class ProviderSetup {
         this._settings = settings;
         this._cancellable = cancellable;
         this._binary = settingsBinary(settings);
+        this._pluginDir = settingsPluginDir(settings);
         this.config = loadConfig(this._binary);
         this.bundledIds = bundledProviderIds(this._binary);
         /** Provider ID to the plugin's description of itself. */
@@ -32,12 +33,16 @@ export class ProviderSetup {
         saveConfig(this.config, this._binary);
     }
 
-    /** Uses the CLI that the settings name now. The stable and the development CLI have their own configurations. */
+    /** Uses the CLI and plugin folder that the settings name now. */
     changeCli() {
-        const previous = this._binary;
+        const {_binary, _pluginDir} = this;
         this._binary = settingsBinary(this._settings);
+        this._pluginDir = settingsPluginDir(this._settings);
         this.bundledIds = bundledProviderIds(this._binary);
-        if (configPath(this._binary) !== configPath(previous))
+        if (_binary !== this._binary || _pluginDir !== this._pluginDir)
+            this.manifests = new Map();
+        // The stable and the development CLI have their own configurations.
+        if (configPath(_binary) !== configPath(this._binary))
             this.config = loadConfig(this._binary);
     }
 
@@ -117,7 +122,7 @@ export class ProviderSetup {
     async load() {
         // It may have been installed or removed meanwhile.
         this.changeCli();
-        const binary = this._binary;
+        const {_binary, _pluginDir} = this;
         let found;
         try {
             const {stdout} = await runChecked(usagestatArgv(this._settings, ['list'], {json: true}), this._cancellable);
@@ -126,7 +131,8 @@ export class ProviderSetup {
             // Without a CLI every source stays available; the Behaviour page says what is wrong.
             return false;
         }
-        if (!Array.isArray(found) || binary !== this._binary || this._cancellable.is_cancelled())
+        const isOutdated = _binary !== this._binary || _pluginDir !== this._pluginDir;
+        if (!Array.isArray(found) || isOutdated || this._cancellable.is_cancelled())
             return false;
         this.manifests = new Map(found.map(manifest => [manifest.id, manifest]));
         const known = new Set(this.providers.map(({id}) => id));

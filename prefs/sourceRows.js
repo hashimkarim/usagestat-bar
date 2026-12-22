@@ -81,12 +81,27 @@ export class SourceRows {
 
     _customRows() {
         return [
-            this._textRow('customCommand', _('CLI command'), _('Command that prints usagestat-style usage JSON')),
+            this._commandRow(),
             new Adw.ActionRow({
                 title: _('Custom source'),
                 subtitle: _('The command output should be a usage JSON object or an array containing one usage object.'),
             }),
         ];
+    }
+
+    /** Saved when it is confirmed: the bar runs what is saved, so it must never be half typed. */
+    _commandRow() {
+        const row = new Adw.EntryRow({
+            title: _('CLI command'),
+            text: this._provider.customCommand ?? '',
+            show_apply_button: true,
+            input_hints: Gtk.InputHints.NO_SPELLCHECK,
+        });
+        row.connect('apply', () => {
+            this._setup.assign(this._provider, 'customCommand', row.text.trim());
+            this._status.recheck();
+        });
+        return row;
     }
 
     _fields() {

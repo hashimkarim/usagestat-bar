@@ -217,6 +217,47 @@ app.connect('activate', () => {
             Gio.File.new_for_path(developer).delete(null);
             checks.push('switching between the stable and the development CLI keeps their settings apart');
         }
+        {
+            const {setup} = page;
+            const modes = () => setup.sourcesOf({id: 'codex'});
+            const all6 = ['auto', 'web', 'cli', 'oauth', 'api', 'local'];
+            await wait(() => setup.manifests.size === 2);
+            setup.manifests.get('codex').supportedModes = ['api'];
+            equal(modes(), ['auto', 'api']);
+            try {
+                prefs.set_string('usagestat-cli-path', '/missing/usagestat');
+                equal(modes(), all6);
+                await pause(200);
+                equal(modes(), all6);
+            } finally {
+                prefs.set_string('usagestat-cli-path', fixture);
+            }
+            await wait(() => setup.manifests.size === 2);
+            // An answer for the previous plugin folder arrives after the folder changed.
+            const late = setup.load();
+            prefs.set_string('usagestat-plugin-dir', GLib.get_tmp_dir());
+            equal(await late, false);
+            prefs.set_string('usagestat-plugin-dir', '');
+            await wait(() => setup.manifests.size === 2);
+            checks.push('another CLI or plugin folder drops what the previous one said about its providers');
+        }
+        {
+            const typed = {id: 'fixture-typed', enabled: true, source: 'custom', customCommand: 'echo {}'};
+            page.setup.add(typed);
+            page.render('fixture-typed');
+            const saved = () => config().find(({id}) => id === 'fixture-typed').customCommand;
+            const command = row(provider(page, 'fixture-typed'), 'CLI command');
+            command.grab_focus();
+            command.text = 'echo';
+            await screenshot('custom-command-edited');
+            equal([typed.customCommand, saved()], ['echo {}', 'echo {}']);
+            command.text = 'echo []';
+            command.emit('apply');
+            equal([typed.customCommand, saved()], ['echo []', 'echo []']);
+            page.setup.remove('fixture-typed');
+            page.render();
+            checks.push('a custom command is saved once it is confirmed, not while it is typed');
+        }
         const bundled = {id: 'fixture-bundled', enabled: false};
         const extension = {id: 'fixture-extension', enabled: false};
         const customSource = {id: 'fixture-custom', enabled: false, customCommand: 'echo custom'};
