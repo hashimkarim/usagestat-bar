@@ -84,6 +84,22 @@ run(app, async () => {
     source._forget.emit('clicked');
     await until(() => !source._hub.visible, 'forgotten hub');
     assert(!await loadHub() && !source._hub.visible, 'The hub was not forgotten');
+    // Clicks in quick succession end where the last one says.
+    const click = name => {
+        if (name === '_pair')
+            source._code.text = code(pairing().content.secret);
+        source[name].emit('clicked');
+    };
+    for (const clicks of [['_forget', '_pair'], ['_pair', '_forget', '_pair'], ['_pair', '_forget']]) {
+        clicks.forEach(click);
+        await source._running;
+        await until(() => !source._busy && source._hub.visible === (clicks.at(-1) === '_pair'), clicks.join());
+        await pause(300);
+        equal([Boolean(await loadHub()), source._hub.visible, source._check.sensitive],
+            clicks.at(-1) === '_pair' ? [true, true, true] : [false, false, true]);
+        equal(source._result.title.startsWith('Connected to desktop'), clicks.at(-1) === '_pair');
+    }
+    source._code.text = '';
     // A pairing that is already being saved must not come back after Forget.
     const late = {id: 'ab'.repeat(16), name: 'late', token: 'late', addresses: [{url: address, trust: 'ca'}]};
     const forgetWhileSaving = async () => {

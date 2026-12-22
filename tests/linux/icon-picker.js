@@ -5,6 +5,7 @@ import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import {fillPreferencesWindow} from '../../prefs/window.js';
 import {SourceStatus} from '../../prefs/sourceChecks.js';
+import {WebSession} from '../../prefs/webSession.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
 import {providerKey} from '../../core/config.js';
 import {loadConfig} from '../../core/localSetup.js';
@@ -160,6 +161,31 @@ app.connect('activate', () => {
             page._checks._run = sourceRun;
             page.setup.assign(codex, 'source', before);
             page.render();
+        }
+        {
+            const slow = `${GLib.get_tmp_dir()}/usagestat-curl-${GLib.uuid_string_random()}`;
+            Gio.File.new_for_path(slow).replace_contents(`#!/bin/sh\nsleep 0.3\necho '{"steps": ["Copy it"]}'\n`,
+                null, false, Gio.FileCreateFlags.NONE, null);
+            Gio.File.new_for_path(slow).set_attribute_uint32('unix::mode', 0o700, Gio.FileQueryInfoFlags.NONE, null);
+            const chat = {id: 't3chat', enabled: true};
+            const setup = {providers: [chat]};
+            const asked = [];
+            const fake = {cancellable: page.cancellable, explainedRequests: new Set(),
+                ask: (_heading, body) => asked.push(body), showError: (_heading, error) => asked.push(error.message)};
+            const session = new WebSession(fake, {get_string: () => slow}, setup, chat);
+            const offer = async change => {
+                fake.explainedRequests.clear();
+                session.offerCurlHelp('T3 Chat: vercel challenge');
+                change();
+                await pause(800);
+                return asked.splice(0);
+            };
+            equal(await offer(() => {}), ['1. Copy it']);
+            equal(await offer(() => { chat.enabled = false; }), []);
+            chat.enabled = true;
+            equal(await offer(() => { setup.providers = []; }), []);
+            Gio.File.new_for_path(slow).delete(null);
+            checks.push('cURL help that loads after its provider was disabled or deleted stays closed');
         }
         const bundled = {id: 'fixture-bundled', enabled: false};
         const extension = {id: 'fixture-extension', enabled: false};

@@ -41,6 +41,7 @@ class UsageStatPage extends Adw.PreferencesPage {
     ask(heading, body, responses, answered = () => {}) {
         if (this.closed)
             return;
+        // Its replacement, Adw.AlertDialog, needs libadwaita 1.5; the desktop apps support 1.4.
         const dialog = new Adw.MessageDialog({transient_for: this.get_root(), modal: true, heading, body});
         const ids = Object.keys(responses);
         for (const id of ids)

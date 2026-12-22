@@ -8,9 +8,15 @@ import {hubEntries, hubProvider, watchHubFiles} from '../hub/store.js';
  */
 export function watchHubProviders(changed) {
     let isWatching = true;
+    let newest = null;
     const load = async () => {
-        const entries = await hubEntries();
-        if (isWatching)
+        if (!isWatching)
+            return;
+        const reading = hubEntries();
+        newest = reading;
+        const entries = await reading;
+        // A newer reading may have finished first.
+        if (isWatching && reading === newest)
             changed(entries.map(entry => ({...hubProvider(entry), windows: entry.windows})));
     };
     const {ready, stop} = watchHubFiles(['hubs', 'hub-entries'], load);

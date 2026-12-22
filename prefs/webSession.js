@@ -98,7 +98,8 @@ export class WebSession {
             });
     }
 
-    async showCurlHelp() {
+    /** `isWanted` tells after loading whether the explanation is still of use. */
+    async showCurlHelp(isWanted = () => true) {
         let help;
         try {
             const argv = usagestatArgv(this._settings,
@@ -108,9 +109,12 @@ export class WebSession {
                 throw new Error(firstLine(stderr) || _('No cURL instructions were returned.'));
             help = parseFirst(stdout);
         } catch (error) {
-            this._page.showError(_('Could not load cURL instructions'), error);
+            if (isWanted())
+                this._page.showError(_('Could not load cURL instructions'), error);
             return;
         }
+        if (!isWanted())
+            return;
         const {webUrl, requestNameContains, steps = [], note} = help;
         const paragraphs = [
             webUrl && _('Open: %s').format(webUrl),
@@ -139,6 +143,6 @@ export class WebSession {
         if (!this.needsCurl || !/vercel|challenge/i.test(message) || this._page.explainedRequests.has(request))
             return;
         this._page.explainedRequests.add(request);
-        this.showCurlHelp();
+        this.showCurlHelp(() => this._provider.enabled !== false && this._setup.providers.includes(this._provider));
     }
 }

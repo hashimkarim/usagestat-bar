@@ -374,6 +374,55 @@ export default class BaselineDriver extends Extension {
                 await this._until(() => store._binary === path && !store.loading, 'the usual CLI');
             }
         });
+        await check('readings of removed providers and replaced sources disappear', async () => {
+            const {store} = app._indicator;
+            const file = Gio.File.new_for_path(`${GLib.get_user_config_dir()}/usagestat/config.toml`);
+            const original = new TextDecoder().decode(file.load_contents(null)[1]);
+            const write = text => file.replace_contents(new TextEncoder().encode(text), null, false,
+                Gio.FileCreateFlags.NONE, null);
+            const work = 'codex:fixture-work';
+            try {
+                await app._indicator.refresh();
+                equal([...store.usage.keys()].sort(), ['claude', 'codex', work]);
+                store.errors.set('claude', 'An old error').set(work, 'An old error');
+                // Naming the source that is used anyway changes nothing.
+                write(original.replace('id = "codex"\n', 'id = "codex"\nsource = "auto"\n')
+                    .replace('source = "api"', 'source = "web"').replace('id = "claude"\nenabled = true', 'id = "claude"\nenabled = false'));
+                await this._until(() => !store.provider('claude') && store.provider(work)?.source === 'web', 'the edited configuration');
+                equal([...store.usage.keys()], ['codex']);
+                equal([...store.alerts._reached.keys()], ['codex']);
+                equal(store.errors.size, 0);
+                write(original.replace('source = "api"', 'source = "custom"\ncustomCommand = "echo new"'));
+                await this._until(() => store.provider(work)?.customCommand === 'echo new', 'the custom command');
+                store.usage.set(work, store.usage.get('codex'));
+                write(original.replace('source = "api"', 'source = "custom"\ncustomCommand = "echo newer"'));
+                await this._until(() => store.provider(work)?.customCommand === 'echo newer', 'the newer command');
+                equal([...store.usage.keys()], ['codex']);
+            } finally {
+                write(original);
+                await this._until(() => store.provider(work)?.source === 'api' && store.provider('claude'), 'the usual configuration');
+                await app._indicator.refresh();
+            }
+        });
+        await check('a new store has no source until it has looked for a configuration', async () => {
+            const {UsageStore} = await import(`file://${app.path}/shell/usageStore.js`);
+            const {settings, display} = app._indicator;
+            const chosen = settings.get_boolean('source-selected');
+            settings.set_boolean('source-selected', false);
+            const store = new UsageStore(settings, display, () => {});
+            try {
+                equal([store.source, store.cliMissing, store.tabs], [null, false, []]);
+                const started = store.start();
+                equal(store.source, null);
+                await this._until(() => store.source === 'local', 'the local source');
+                equal(store.cliMissing, false);
+                await started;
+                equal([store.usage.size, store.loading], [3, false]);
+            } finally {
+                store.destroy();
+                settings.set_boolean('source-selected', chosen);
+            }
+        });
         await check('settings that change nothing on screen do not redraw it', async () => {
             const {settings, popup: view} = app._indicator;
             const first = view.content.get_first_child();

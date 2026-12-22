@@ -9,8 +9,10 @@ import {windowLabels} from './usageWindows.js';
 
 const isExternalCommand = provider => provider.customCommand || provider.custom || provider.source === 'custom';
 
+/** Whether both read the same usage, so that a reading of one also holds for the other. */
 const readsTheSame = (provider, other) => other !== null
-    && provider.source === other.source && provider.customCommand === other.customCommand;
+    && (provider.source || 'auto') === (other.source || 'auto')
+    && (provider.customCommand || '') === (other.customCommand || '');
 
 /**
  * The enabled providers and their latest usage, from the local CLI or a hub.
@@ -59,7 +61,8 @@ export class UsageStore {
 
     /** The CLI is needed but not installed. */
     get cliMissing() {
-        return this.source === 'local' && !this._binary && !isExternalCommand(this.active);
+        const {active} = this;
+        return this.source === 'local' && !this._binary && active !== null && !isExternalCommand(active);
     }
 
     /** Providers with a tab of their own; the others are accounts inside one. */
@@ -224,8 +227,22 @@ export class UsageStore {
         if (cancellable.is_cancelled())
             return null;
         this._binary = setup.binary;
+        const previous = this.providers;
         this._setProviders(setup.providers);
+        this._forgetReplaced(previous);
         return setup;
+    }
+
+    /** Drops the readings of providers that were removed or are read in another way now. */
+    _forgetReplaced(previous) {
+        for (const provider of previous) {
+            const key = providerKey(provider);
+            if (readsTheSame(provider, this.provider(key)))
+                continue;
+            this.usage.delete(key);
+            this.errors.delete(key);
+            this.alerts.forget(key);
+        }
     }
 
     async _refreshLocal() {
