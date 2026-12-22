@@ -11,8 +11,6 @@ import {ProviderChoices} from './providerChoices.js';
 import {ProviderIcons} from './providerIcons.js';
 import {choiceRow, iconButton, textButton} from './widgets.js';
 
-Gio._promisify(Gtk.FileDialog.prototype, 'open', 'open_finish');
-
 const IMAGE_SUFFIXES = ['svg', 'png', 'jpg', 'jpeg', 'webp'];
 
 /**

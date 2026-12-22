@@ -1,7 +1,7 @@
 {
   "uuid": "usagestat-bar@hashimkarim",
   "name": "UsageStat Bar",
-  "description": "Shows the usage limits of AI providers in the top bar, read by the usagestat command-line tool or from a usagestat hub.\n\nClipboard: the preferences copy the path of a detected file or folder when you press its copy button. The extension never reads the clipboard.",
+  "description": "Shows the usage limits of AI providers in the top bar, read by the usagestat command-line tool or from a usagestat hub.\n\nNetwork: once a day it looks on GitHub for new provider icons and downloads them as data, never as code.\n\nClipboard: the preferences copy the path of a detected file or folder when you press its copy button. The extension never reads the clipboard.",
   "shell-version": [
     "50"
   ],

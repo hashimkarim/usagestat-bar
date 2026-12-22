@@ -79,8 +79,8 @@ export async function fileExists(path, cancellable = null) {
 
 export async function isExecutable(path, cancellable = null) {
     try {
-        const info = await fileInfo(path, 'access::can-execute', cancellable);
-        return info.get_attribute_boolean('access::can-execute');
+        const info = await fileInfo(path, 'standard::type,access::can-execute', cancellable);
+        return info.get_file_type() === Gio.FileType.REGULAR && info.get_attribute_boolean('access::can-execute');
     } catch {
         return false;
     }

@@ -157,8 +157,9 @@ export class SourceStatus {
         this._show('waiting', _('Checking source...'));
         const checked = fingerprint(this._provider);
         const {state, message} = await this._checks.result(this._provider);
-        // The source may have been edited since; that starts a check of its own.
-        if (this._page.closed || checked !== fingerprint(this._provider))
+        // Once the source is edited or its row is drawn again, another check takes over.
+        const isShown = !this._page.closed && this.box.get_root() !== null;
+        if (!isShown || this._provider.enabled === false || checked !== fingerprint(this._provider))
             return;
         this._show(state, message);
         if (state === 'failed')

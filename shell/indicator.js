@@ -15,8 +15,9 @@ import {PopupAlignment} from './popupAlignment.js';
 import {PopupView, scrollStep} from './popupView.js';
 import {UsageStore} from './usageStore.js';
 
-// Settings that only the preferences use.
-const NOT_SHOWN = ['preferences-provider', 'provider-usage-windows'];
+// Settings that change nothing on screen.
+const NOT_SHOWN = ['preferences-provider', 'provider-usage-windows', 'tools-terminal',
+    'scroll-to-switch-provider', 'scroll-popup-to-switch-provider'];
 
 /** The button in the top bar with its popup. Owns everything the extension runs. */
 export const UsageIndicator = GObject.registerClass(
@@ -143,7 +144,8 @@ class UsageIndicator extends PanelMenu.Button {
             this.store.updateHubEntries();
             break;
         case 'usagestat-cli-path':
-            this.store.reloadProviders();
+        case 'usagestat-plugin-dir':
+            this.store.restart();
             break;
         case 'panel-position':
         case 'panel-index':

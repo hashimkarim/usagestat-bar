@@ -12,9 +12,6 @@ import {firstLine, runChecked, settingsBinary, settingsPluginDir} from './comman
 import {_} from './i18n.js';
 import {iconButton} from './widgets.js';
 
-Gio._promisify(Gtk.FileDialog.prototype, 'open', 'open_finish');
-Gio._promisify(Gtk.FileDialog.prototype, 'select_folder', 'select_folder_finish');
-
 const STATUS_ICONS = {
     success: 'object-select-symbolic',
     warning: 'dialog-warning-symbolic',

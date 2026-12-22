@@ -86,19 +86,32 @@ run(app, async () => {
     assert(!await loadHub() && !source._hub.visible, 'The hub was not forgotten');
     // A pairing that is already being saved must not come back after Forget.
     const late = {id: 'ab'.repeat(16), name: 'late', token: 'late', addresses: [{url: address, trust: 'ca'}]};
-    source._run(async () => {
-        await pause(300);
-        await saveHub(late);
-        return '';
-    });
-    source._forget.emit('clicked');
-    await pause(1000);
+    const forgetWhileSaving = async () => {
+        let finish, isSaving = false;
+        const blocked = new Promise(resolve => { finish = resolve; });
+        source._run(async () => {
+            isSaving = true;
+            await blocked;
+            await saveHub(late);
+            return '';
+        });
+        await until(() => isSaving, 'the pairing');
+        source._forget.emit('clicked');
+        await pause(200);
+        return finish;
+    };
+    (await forgetWhileSaving())();
+    await pause(500);
     assert(!await loadHub() && !source._hub.visible, 'A forgotten hub came back');
     await saveHub(late);
     await source._showPairedHub();
     equal(source._hub.subtitle, '');
     source._forget.emit('clicked');
     await until(() => !source._hub.visible, 'forgotten late hub');
+    const finish = await forgetWhileSaving();
     window.close();
+    finish();
+    await pause(500);
+    assert(!await loadHub(), 'Closing the window undid Forget');
     print('Passed: hub preferences');
 });

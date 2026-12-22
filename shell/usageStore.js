@@ -9,6 +9,9 @@ import {windowLabels} from './usageWindows.js';
 
 const isExternalCommand = provider => provider.customCommand || provider.custom || provider.source === 'custom';
 
+const readsTheSame = (provider, other) => other !== null
+    && provider.source === other.source && provider.customCommand === other.customCommand;
+
 /**
  * The enabled providers and their latest usage, from the local CLI or a hub.
  * `changed()` is called after every change.
@@ -20,10 +23,11 @@ export class UsageStore {
         this._changed = changed;
         this.alerts = new ThresholdAlerts(display);
         this._lifetime = new Gio.Cancellable();
-        /** Cancelled when another source is selected. */
+        /** Cancelled when another source or CLI is selected. */
         this._cancellable = new Gio.Cancellable();
         this._loading = false;
-        this._hasLocalConfig = false;
+        /** Null until `start` has looked for it. */
+        this._hasLocalConfig = null;
         this._binary = null;
         this.hub = new HubSource(settings, received => this._hubChanged(received));
         this._stopWatching = watchConfig(() => this._configChanged());
@@ -116,12 +120,18 @@ export class UsageStore {
     async syncSource() {
         if (this._selectedSource === this.source)
             return;
-        this._cancellable.cancel();
-        this._cancellable = new Gio.Cancellable();
-        this._loading = false;
+        this._stopRefresh();
         this.hub.reset();
         this._clear();
         this._changed();
+        await this.refresh();
+    }
+
+    /** Reads everything again with another CLI or plugin folder. */
+    async restart() {
+        if (this.source !== 'local')
+            return;
+        this._stopRefresh();
         await this.refresh();
     }
 
@@ -151,8 +161,16 @@ export class UsageStore {
             this._changed();
     }
 
+    /** Null while it depends on a configuration that `start` is still looking for. */
     get _selectedSource() {
-        return usageSource(this._settings, this._hasLocalConfig);
+        const source = usageSource(this._settings, this._hasLocalConfig);
+        return source === 'setup' && this._hasLocalConfig === null ? null : source;
+    }
+
+    _stopRefresh() {
+        this._cancellable.cancel();
+        this._cancellable = new Gio.Cancellable();
+        this._loading = false;
     }
 
     _clear() {
@@ -219,7 +237,7 @@ export class UsageStore {
         try {
             await this._readUsage(cancellable);
         } finally {
-            // Another source has its own refresh by now.
+            // Another source or CLI has its own refresh by now.
             if (!cancellable.is_cancelled()) {
                 this._loading = false;
                 this.lastRefreshAt = new Date();
@@ -235,10 +253,13 @@ export class UsageStore {
         const {binary, configFile, providers} = setup;
         const options = {binary, configFile, pluginDir: this._settings.get_string('usagestat-plugin-dir')};
         await this._loadManifests(options, cancellable);
-        for (const provider of providers) {
+        for (const key of providers.map(providerKey)) {
             if (cancellable.is_cancelled())
                 return;
-            await this._fetchUsage(provider, options, cancellable);
+            // The configuration may have been edited since the refresh began.
+            const provider = this.provider(key);
+            if (provider)
+                await this._fetchUsage(provider, options, cancellable);
         }
     }
 
@@ -256,16 +277,17 @@ export class UsageStore {
 
     async _fetchUsage(provider, options, cancellable) {
         const key = providerKey(provider);
+        const isOutdated = () => cancellable.is_cancelled() || !readsTheSame(provider, this.provider(key));
         try {
             const snapshot = await fetchProviderUsage(provider, cancellable, options);
-            if (cancellable.is_cancelled())
+            if (isOutdated())
                 return;
             this.usage.set(key, snapshot);
             this.errors.delete(key);
             this._rememberWindows(key, snapshot);
             this.alerts.check(key, providerDisplayName(provider), snapshot);
         } catch (error) {
-            if (cancellable.is_cancelled())
+            if (isOutdated())
                 return;
             this.errors.set(key, error.message);
         }

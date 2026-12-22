@@ -30,7 +30,7 @@ class PanelView extends St.BoxLayout {
         for (const provider of this._store.panelProviders(count))
             this.add_child(this._provider(provider));
         // Without entries the panel still needs something to click.
-        if (this._store.source !== 'local' && !this.get_n_children())
+        if (['hub', 'setup'].includes(this._store.source) && !this.get_n_children())
             this.add_child(this._placeholder());
     }
 

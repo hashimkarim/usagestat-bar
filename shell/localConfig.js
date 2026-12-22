@@ -45,7 +45,8 @@ export async function loadConfig(binary, cancellable) {
 }
 
 function watch(monitor, callback) {
-    const id = monitor.connect('changed', (_monitor, file, _other, event) => callback(file, event));
+    const id = monitor.connect('changed', (_monitor, file, other, event) =>
+        callback(event === RENAMED ? other : file, event));
     return () => {
         monitor.disconnect(id);
         monitor.cancel();
@@ -55,7 +56,7 @@ function watch(monitor, callback) {
 function watchFile(path, callback) {
     const monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
     return watch(monitor, (_file, event) => {
-        if (event === CHANGES_DONE_HINT || event === RENAMED)
+        if ([CHANGES_DONE_HINT, MOVED_IN, RENAMED].includes(event))
             callback();
     });
 }
@@ -67,7 +68,7 @@ export function watchConfig(callback) {
     const parent = Gio.File.new_for_path(GLib.get_user_config_dir());
     const stopParent = watch(parent.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null), (folder, event) => {
         const path = `${folder.get_path()}/config.toml`;
-        if (!watches.has(path) || event !== CREATED && event !== MOVED_IN)
+        if (!watches.has(path) || ![CREATED, MOVED_IN, RENAMED].includes(event))
             return;
         watches.get(path)();
         watches.set(path, watchFile(path, callback));

@@ -6,6 +6,9 @@ import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 import {_} from './i18n.js';
 
+Gio._promisify(Gtk.FileDialog.prototype, 'open', 'open_finish');
+Gio._promisify(Gtk.FileDialog.prototype, 'select_folder', 'select_folder_finish');
+
 const FALLBACK_COLOR = '#8ab4f8';
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const BOUND = Gio.SettingsBindFlags.DEFAULT;

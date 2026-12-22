@@ -18,7 +18,7 @@ BLOCKING = re.compile(
     r'|make_directory|make_symbolic_link|set_attribute_\w+|delete|trash|copy|move|read_bytes|write_bytes)\('
     r'|\.close\((?:null)?\)')
 # Methods that share a name with a blocking one but never touch a file.
-HARMLESS = re.compile(r'\b(?:info|access|loader|menu|_menu|errors|live|listeners|headers)\.\w+\(')
+HARMLESS = re.compile(r'\baccess\.set_attribute_uint32\(|\b(?:loader|_menu)\.close\(|\b(?:errors|listeners)\.delete\(')
 METADATA = {'uuid', 'name', 'description', 'shell-version', 'settings-schema', 'gettext-domain', 'url',
             'donations', 'version-name'}
 DEPRECATED = re.compile(r'\bimports\.|gi://(?:Mainloop|Lang|ByteArray)|\b(?:ByteArray|Mainloop|Lang)\.')

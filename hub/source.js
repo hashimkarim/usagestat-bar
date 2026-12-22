@@ -23,7 +23,7 @@ export class HubSource {
         this._lifetime = new Gio.Cancellable();
         this._cancellable = new Gio.Cancellable();
         this.reset();
-        this._stopWatching = watchHubFiles(['hubs'], () => this._connectionChanged());
+        this._watch = watchHubFiles(['hubs'], () => this._connectionChanged());
         // Windows expire and readings go stale without any new response.
         this._clockId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, CLOCK_SECONDS, () => {
             if (this.selected && this.document && this._signature() !== this._shown)
@@ -35,7 +35,7 @@ export class HubSource {
     dispose() {
         this._lifetime.cancel();
         this._cancel();
-        this._stopWatching();
+        this._watch.stop();
         GLib.source_remove(this._clockId);
         if (this._debounceId)
             GLib.source_remove(this._debounceId);
@@ -99,6 +99,7 @@ export class HubSource {
     async _load(cancellable) {
         let received = null, warning = '';
         try {
+            await this._watch.ready;
             const hub = await loadHub();
             if (cancellable.is_cancelled())
                 return;

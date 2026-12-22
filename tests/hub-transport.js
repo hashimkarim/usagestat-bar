@@ -4,7 +4,7 @@ import {hubAddress} from '../hub/address.js';
 import {fetchHub} from '../hub/client.js';
 import {parsePairingCode, pairingAttempt, pairHub} from '../hub/pairing.js';
 import {hubState} from '../hub/readings.js';
-import {hubEntries, cacheHubEntries, saveHub, loadHub, forgetHub} from '../hub/store.js';
+import {hubEntries, watchHubFiles, cacheHubEntries, saveHub, loadHub, forgetHub} from '../hub/store.js';
 import {HubSource} from '../hub/source.js';
 import {trackSources} from './live-sources.js';
 import {connection, encodeCode, fixture, pairing, startHub} from './hub-fixture.js';
@@ -132,6 +132,15 @@ check(shown?.length === 5 && source.warning === '' && source.entries().length ==
 entriesFile.get_child('blocked').delete(null);
 entriesFile.delete(null);
 source.dispose();
+
+let noticed = 0;
+const watch = watchHubFiles(['hubs'], () => noticed++);
+await watch.ready;
+await saveHub({...saved, name: 'renamed'});
+for (let turn = 0; turn < 50 && !noticed; turn++) await new Promise(resolve => setTimeout(resolve, 20));
+watch.stop();
+check(noticed > 0, 'every change after ready is noticed');
+await saveHub(saved);
 
 const {live, restore} = trackSources();
 hub.hold = true;

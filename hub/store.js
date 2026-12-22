@@ -91,7 +91,10 @@ export async function cacheHubEntries(document) {
         await writeJson(path('hub-entries'), {hub: document.hub.id, entries});
 }
 
-/** Calls back when one of the named files changes. Returns a function that stops watching. */
+/**
+ * Calls back when one of the named files changes. Read them after `ready`; an
+ * earlier change can go unnoticed. `stop` ends watching.
+ */
 export function watchHubFiles(names, callback) {
     const cancellable = new Gio.Cancellable();
     let monitor = null, id = 0;
@@ -105,15 +108,16 @@ export function watchHubFiles(names, callback) {
                 callback();
         });
     };
-    start().catch(error => {
+    const ready = start().catch(error => {
         if (!cancellable.is_cancelled())
             console.error(`UsageStat Bar: failed to watch ${directory()}: ${error.message}`);
     });
-    return () => {
+    const stop = () => {
         cancellable.cancel();
         monitor?.disconnect(id);
         monitor?.cancel();
     };
+    return {ready, stop};
 }
 
 export function hubProvider({key, providerId, displayName}) {

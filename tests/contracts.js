@@ -3,7 +3,7 @@ import GLib from 'gi://GLib';
 import System from 'system';
 import {assert, equal, rejects} from './assert.js';
 import {trackSources} from './live-sources.js';
-import {fetchProviderManifests, fetchProviderUsage, normalizeBackendSnapshot,
+import {fetchProviderManifests, fetchProviderUsage, locateUsagestat, normalizeBackendSnapshot,
     normalizeCostSummary, parseUsageJson, runAsync} from '../core/cli.js';
 import {configPath, defaultConfig, enabledProviders, ensureProviderShape, formatConfigToml,
     parseConfigToml, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
@@ -29,6 +29,7 @@ const usage = (provider = {id: 'codex'}, options = {}) => fetchProviderUsage(pro
 test('fixture backend is executable and missing explicit paths do not fall back', () => {
     equal(findAiUsage(fixture), fixture);
     equal(findAiUsage('/does-not-exist/usagestat'), null);
+    equal(findAiUsage(root), null);
 });
 test('manifest discovery uses the actual subprocess adapter', async () => {
     const manifests = await fetchProviderManifests(null, {cliPath: fixture});
@@ -244,9 +245,13 @@ test('a signalled process reports its signal status without a GLib assertion', a
 
 const loop = new GLib.MainLoop(null, false);
 test('a caller that found no CLI never gets another one, but custom commands still run', async () => {
-    await rejects(() => fetchProviderUsage({id: 'codex'}, null, {binary: null}), /not found/);
+    await rejects(() => fetchProviderUsage({id: 'codex'}, null, {binary: null, cliPath: fixture}), /not found/);
     const custom = {id: 'mine', customCommand: `${fixture} --json usage --provider codex`};
     equal((await fetchProviderUsage(custom, null, {binary: null})).providerId, 'codex');
+});
+test('only a file can be the CLI', async () => {
+    equal(await locateUsagestat(fixture), fixture);
+    equal(await locateUsagestat(root), null);
 });
 test('cancelling a command leaves no timer behind', async () => {
     const {live, restore} = trackSources();
@@ -301,6 +306,27 @@ test('a configuration is noticed on a computer that had none', async () => {
         await delay(300);
         calls = 0;
         saveConfig(defaultConfig());
+        await until(() => calls > 0);
+
+        const move = (from, to) => Gio.File.new_for_path(from).move(Gio.File.new_for_path(to),
+            Gio.FileCopyFlags.OVERWRITE, null, null);
+        const prepared = `${folder}-prepared`;
+        move(folder, prepared);
+        await delay(300);
+        for (const change of [
+            () => move(prepared, folder),
+            () => saveConfig(defaultConfig()),
+        ]) {
+            calls = 0;
+            change();
+            await until(() => calls > 0);
+            await delay(300);
+        }
+        const outside = `${GLib.get_user_cache_dir()}/config.toml`;
+        move(configPath(), outside);
+        await delay(300);
+        calls = 0;
+        move(outside, configPath());
         await until(() => calls > 0);
     } finally {
         stop();

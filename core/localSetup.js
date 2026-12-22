@@ -12,7 +12,8 @@ export const selectedSource = settings => usageSource(settings,
     localConfigPaths().some(path => GLib.file_test(path, GLib.FileTest.EXISTS)));
 
 export function findAiUsage(override = '') {
-    const installed = usagestatPaths(override).find(path => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE)) ?? null;
+    const installed = usagestatPaths(override).find(path =>
+        GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE) && !GLib.file_test(path, GLib.FileTest.IS_DIR)) ?? null;
     if (installed || override)
         return installed;
     try {

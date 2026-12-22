@@ -39,7 +39,10 @@ class UsageStatToolsPage extends Page {
 
     // Unlike other commands this one may keep running, so it has no time limit.
     async _openDashboard() {
-        const process = Gio.Subprocess.new([settingsBinary(this._settings) || 'usagestat', 'dashboard'],
+        const binary = settingsBinary(this._settings);
+        if (!binary)
+            throw new Error(_('usagestat CLI was not found on PATH or in common install locations.'));
+        const process = Gio.Subprocess.new([binary, 'dashboard'],
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
         const id = this.cancellable.connect(() => process.force_exit());
         try {

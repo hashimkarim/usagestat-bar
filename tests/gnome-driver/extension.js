@@ -324,6 +324,8 @@ export default class BaselineDriver extends Extension {
             const log = Gio.File.new_for_path(GLib.getenv('USAGESTAT_FIXTURE_LOG'));
             const runs = () => new TextDecoder().decode(log.load_contents(null)[1]).trim().split('\n').length;
             const path = settings.get_string('usagestat-cli-path');
+            // Another CLI is installed, so falling back to it would show.
+            GLib.setenv('USAGESTAT_CLI', path, true);
             try {
                 settings.set_string('usagestat-cli-path', '/missing/usagestat');
                 await this._until(() => store.cliMissing, 'the missing CLI');
@@ -332,20 +334,55 @@ export default class BaselineDriver extends Extension {
                 equal(runs(), before);
                 assert(popup().includes('usagestat CLI not found'), popup().join(' | '));
             } finally {
+                GLib.unsetenv('USAGESTAT_CLI');
                 settings.set_string('usagestat-cli-path', path);
             }
-            await this._until(() => !store.cliMissing, 'the CLI');
+            await this._until(() => !store.cliMissing && !store.loading, 'the CLI');
             await app._indicator.refresh();
             equal(store.errors.size, 0);
+        });
+        await check('another CLI or an edited provider replaces the running refresh', async () => {
+            const {settings, store} = app._indicator;
+            const path = settings.get_string('usagestat-cli-path');
+            const other = `${GLib.getenv('USAGESTAT_TEST_OUTPUT_DIR')}/other-usagestat`;
+            const slow = `#!/bin/sh\nsleep 1\nexec ${GLib.shell_quote(path)} "$@"\n`;
+            Gio.File.new_for_path(other).replace_contents(new TextEncoder().encode(slow), null, false,
+                Gio.FileCreateFlags.NONE, null);
+            GLib.spawn_command_line_sync(`chmod 755 ${GLib.shell_quote(other)}`);
+            const idle = () => this._until(() => !store.loading, 'the refresh');
+            try {
+                settings.set_string('usagestat-cli-path', other);
+                await this._until(() => store._binary === other, 'the slow CLI');
+                const old = store._cancellable;
+                assert(store.loading);
+                settings.set_string('usagestat-cli-path', path);
+                assert(old.is_cancelled() && store._cancellable !== old);
+                await idle();
+                equal([store._binary, store.errors.size], [path, 0]);
+
+                settings.set_string('usagestat-cli-path', other);
+                await this._until(() => store._binary === other, 'the slow CLI');
+                store.usage.delete('codex');
+                store._setProviders(store.providers.map(p => p.id === 'codex' && !p.instanceId ? {...p, source: 'api'} : p));
+                const [provider] = store.providers;
+                const fetching = store._fetchUsage({...provider, source: 'web'}, {binary: path}, store._cancellable);
+                await fetching;
+                assert(!store.usage.has('codex'), 'The usage of a replaced source was shown');
+            } finally {
+                settings.set_string('usagestat-cli-path', path);
+                await this._until(() => store._binary === path && !store.loading, 'the usual CLI');
+            }
         });
         await check('settings that change nothing on screen do not redraw it', async () => {
             const {settings, popup: view} = app._indicator;
             const first = view.content.get_first_child();
             settings.set_string('preferences-provider', 'codex');
             settings.set_strv('usagestat-shortcut-refresh', ['<Super>F9']);
+            settings.set_boolean('scroll-to-switch-provider', !settings.get_boolean('scroll-to-switch-provider'));
             assert(view.content.get_first_child() === first, 'The popup was rebuilt');
             settings.reset('preferences-provider');
             settings.reset('usagestat-shortcut-refresh');
+            settings.reset('scroll-to-switch-provider');
         });
         await check('TypeSafe billing and protection errors render without false quota meters', async () => {
             const labels = actor => [actor.text || '', ...(actor.get_children?.() || []).flatMap(labels)];

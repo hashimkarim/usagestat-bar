@@ -159,15 +159,17 @@ class UsageStatSourcePage extends Page {
     }
 
     async _forgetHub() {
-        const {cancellable, finished} = this._replaceAction(() => forgetHub());
+        this._action.cancel();
+        // Not cancellable: someone who then closes the window still wants it forgotten.
+        const finished = this._running.then(() => forgetHub());
+        this._running = finished.catch(() => {});
         this._busy = false;
         this._say('');
         try {
             await finished;
         } catch (error) {
-            if (cancellable.is_cancelled())
-                return;
-            this._say(error.message, true);
+            if (!this.closed && !this._busy)
+                this._say(error.message, true);
         }
         await this._showPairedHub();
     }
@@ -180,6 +182,7 @@ class UsageStatSourcePage extends Page {
         const hub = await pairHub(this._attempt, cancellable);
         cancellable.set_error_if_cancelled();
         await saveHub(hub);
+        cancellable.set_error_if_cancelled();
         this._attempt = null;
         this._code.text = '';
         return this._read(cancellable);

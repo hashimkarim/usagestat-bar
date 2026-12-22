@@ -13,8 +13,8 @@ export function watchHubProviders(changed) {
         if (isWatching)
             changed(entries.map(entry => ({...hubProvider(entry), windows: entry.windows})));
     };
-    const stop = watchHubFiles(['hubs', 'hub-entries'], load);
-    load();
+    const {ready, stop} = watchHubFiles(['hubs', 'hub-entries'], load);
+    ready.then(load);
     return () => {
         isWatching = false;
         stop();

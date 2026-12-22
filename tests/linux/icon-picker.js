@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import {fillPreferencesWindow} from '../../prefs/window.js';
+import {SourceStatus} from '../../prefs/sourceChecks.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
 import {providerKey} from '../../core/config.js';
 import {loadConfig} from '../../core/localSetup.js';
@@ -136,6 +137,21 @@ app.connect('activate', () => {
             assert(!says('The old source'), 'A check of the previous source was shown');
             started.find(({source}) => source === chosen).resolve({state: 'ok', message: 'The new source'});
             await wait(() => says('The new source'));
+            // A check that ends after its source was switched off must not explain anything.
+            let explained = 0;
+            const request = () => started.at(-1).resolve({state: 'failed', message: 'T3 Chat: vercel challenge'});
+            const count = started.length;
+            const status = new SourceStatus(page, page._checks, {...codex, apiKey: 'other'},
+                {offerCurlHelp: () => explained++, canHelpWith: () => false, showCurlHelp() {}});
+            equal(started.length, count + 1);
+            request();
+            await pause(100);
+            equal(explained, 0);
+            page.enabledList.append(status.box);
+            status.recheck();
+            request();
+            await pause(100);
+            equal(explained, 1);
             page._checks.afterTyping(codex, () => {});
             page.render('codex');
             equal(page._checks._timers.size, 0);

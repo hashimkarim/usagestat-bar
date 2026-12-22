@@ -199,6 +199,8 @@ export class PopupView {
 
     _emptyMessage() {
         const {source, hub, loading} = this.store;
+        if (!source)
+            return [];
         if (source === 'local') {
             if (loading)
                 return this._message(_('Fetching usage...'), '');
