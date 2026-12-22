@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import Soup from 'gi://Soup?version=3.0';
-import {createFile, fileExists, isNotFound, modifiedAt, readFile, readJson, writeFile, writeJson} from './files.js';
+import {createFile, createFolder, folderNames, isNotFound, modifiedAt, readFile, readJson, writeFile, writeJson} from './files.js';
 import {activateProviderCatalog, bundledProviderIconVersion, providerIconVersion} from './providerMetadata.js';
 import {compareIconVersions, iconRelease, iconArchiveData, validateIconCatalog} from './iconUpdateData.js';
 
@@ -81,13 +81,6 @@ function checkArtwork(name, bytes) {
         throw new Error(`Invalid provider icon SVG ${name}: ${failure.message}`);
 }
 
-const idle = () => new Promise(resolve => {
-    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-        resolve();
-        return GLib.SOURCE_REMOVE;
-    });
-});
-
 /**
  * One cache folder is shared by GNOME Shell, its preferences and the desktop
  * apps. `lease.json` lets one of them download while the others wait, and
@@ -104,6 +97,7 @@ export class ProviderIconUpdater {
         this.status = {bundled: bundledProviderIconVersion, active: providerIconVersion};
         this.generation = null;
         this._reloading = Promise.resolve();
+        this._pause = null;
     }
 
     async start() {
@@ -113,7 +107,7 @@ export class ProviderIconUpdater {
         this.cancel = new Gio.Cancellable();
         this.session = new Soup.Session({timeout: 45, user_agent: 'UsageStat-Bar-provider-icons'});
         try {
-            this._watchCache();
+            await this._watchCache();
             await this.reload();
         } catch (error) {
             this.status.error = error.message;
@@ -131,6 +125,7 @@ export class ProviderIconUpdater {
         if (this._timerId)
             GLib.source_remove(this._timerId);
         this._timerId = 0;
+        this._endPause();
         if (this._monitorId)
             this._monitor.disconnect(this._monitorId);
         this._monitorId = 0;
@@ -169,9 +164,9 @@ export class ProviderIconUpdater {
         return `${this.root}/${name}`;
     }
 
-    _watchCache() {
-        if (GLib.mkdir_with_parents(this.root, 0o700) !== 0)
-            throw new Error('Cannot create the provider icon cache');
+    async _watchCache() {
+        await createFolder(this.root, this.cancel);
+        this.cancel.set_error_if_cancelled();
         this._monitor = Gio.File.new_for_path(this.root).monitor_directory(Gio.FileMonitorFlags.NONE, this.cancel);
         this._monitorId = this._monitor.connect('changed', (_monitor, changed) => {
             if (['active.json', 'status.json'].includes(changed.get_basename()))
@@ -238,13 +233,15 @@ export class ProviderIconUpdater {
         if (checksum(bytes) !== active.manifestSha256)
             throw new Error('Cached icon manifest is damaged');
         const catalog = parseJson(bytes);
+        const present = await folderNames(directory, this.cancel);
         for (const name of validateIconCatalog(catalog, active.version)) {
-            if (!fileExists(`${directory}/${name}`))
+            if (!present.has(name))
                 throw new Error('Cached icon artwork is missing');
         }
         if (active.generation === this.generation)
             return;
         await this.onActivate?.(directory);
+        this.cancel.set_error_if_cancelled();
         activateProviderCatalog(catalog, directory);
         this.generation = active.generation;
     }
@@ -277,13 +274,13 @@ export class ProviderIconUpdater {
         let current = await this._readLease(path);
         if (!current) {
             try {
-                await createFile(path);
+                await createFile(path, this.cancel);
             } catch (error) {
                 if (error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS))
                     return null;
                 throw error;
             }
-            current = {expires: 0, etag: (await readFile(path)).etag};
+            current = {expires: 0, etag: (await readFile(path, this.cancel)).etag};
         }
         if (current.expires > stamp)
             return null;
@@ -291,7 +288,7 @@ export class ProviderIconUpdater {
         const expires = stamp + LEASE_SECONDS;
         const lease = {expires, token: GLib.uuid_string_random()};
         try {
-            return {path, expires, etag: await writeJson(path, lease, {etag: current.etag})};
+            return {path, expires, etag: await writeJson(path, lease, {etag: current.etag, cancellable: this.cancel})};
         } catch (error) {
             if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.WRONG_ETAG))
                 return null;
@@ -302,7 +299,7 @@ export class ProviderIconUpdater {
     async _readLease(path) {
         let file;
         try {
-            file = await readFile(path);
+            file = await readFile(path, this.cancel);
         } catch (error) {
             if (isNotFound(error))
                 return null;
@@ -312,7 +309,7 @@ export class ProviderIconUpdater {
             return {expires: parseJson(file.bytes).expires, etag: file.etag};
         } catch {
             // Its owner stopped between creating and filling it.
-            return {expires: await modifiedAt(path) + LEASE_SECONDS, etag: file.etag};
+            return {expires: await modifiedAt(path, this.cancel) + LEASE_SECONDS, etag: file.etag};
         }
     }
 
@@ -325,7 +322,7 @@ export class ProviderIconUpdater {
                 return;
             }
             const checkedAt = this.clock();
-            await writeJson(this._path('status.json'), {checkedAt, error: null});
+            await writeJson(this._path('status.json'), {checkedAt, error: null}, {cancellable: this.cancel});
             const release = iconRelease(parseJson(await this.fetch(RELEASE_URL, RELEASE_LIMIT)));
             let {updatedAt = null} = this.status;
             if (compareIconVersions(release.version, providerIconVersion) > 0) {
@@ -333,7 +330,7 @@ export class ProviderIconUpdater {
                 updatedAt = this.clock();
             }
             await writeJson(this._path('status.json'),
-                {checkedAt, latest: release.version, updatedAt, error: null});
+                {checkedAt, latest: release.version, updatedAt, error: null}, {cancellable: this.cancel});
         } catch (error) {
             if (!this.cancel.is_cancelled())
                 await this._saveFailure(error);
@@ -361,7 +358,7 @@ export class ProviderIconUpdater {
             generation,
             version: release.version,
             manifestSha256: checksum(files.get('manifest.json')),
-        });
+        }, {cancellable: this.cancel});
     }
 
     async _checkArtworks(files) {
@@ -373,15 +370,34 @@ export class ProviderIconUpdater {
             checkArtwork(name, bytes);
             // Let the desktop draw between batches.
             if (++checked % 16 === 0)
-                await idle();
+                await this._waitForIdle();
         }
+    }
+
+    _waitForIdle() {
+        return new Promise(resolve => {
+            const id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._pause = null;
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+            this._pause = {id, resolve};
+        });
+    }
+
+    _endPause() {
+        if (!this._pause)
+            return;
+        GLib.source_remove(this._pause.id);
+        this._pause.resolve();
+        this._pause = null;
     }
 
     async _saveFailure(error) {
         const failed = {checkedAt: this.clock(), error: error.message};
         this.status = {...this.status, ...failed};
         try {
-            await writeJson(this._path('status.json'), failed);
+            await writeJson(this._path('status.json'), failed, {cancellable: this.cancel});
         } catch {
             // A full or read-only cache must not break the bar.
         }

@@ -67,7 +67,7 @@ export function runInTerminal(argv, preferred) {
             Gio.Subprocess.new(terminalArgv(program, script), Gio.SubprocessFlags.NONE);
             return true;
         } catch (error) {
-            logError(error, `UsageStat Bar: failed to launch ${program}`);
+            console.error(`UsageStat Bar: failed to launch ${program}: ${error.message}`);
             return false;
         }
     });

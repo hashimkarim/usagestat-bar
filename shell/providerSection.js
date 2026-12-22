@@ -30,6 +30,11 @@ export class ProviderSection {
         this._error = popup.store.errors.get(this._key);
     }
 
+    /** Neither usage nor an error has arrived yet. */
+    get isWaiting() {
+        return !this._error && !this._snapshot;
+    }
+
     /** `belowHeading` goes between the provider's name and its account. A heading with it ends in a line. */
     actors(belowHeading = []) {
         const detail = this._detail();
@@ -38,8 +43,6 @@ export class ProviderSection {
             heading.push(separator());
         if (this._error)
             return [...heading, ...this._problem(this._error)];
-        if (!this._snapshot)
-            return this._waiting();
 
         const problem = snapshotError(this._snapshot);
         const messages = [...this._hubMessages(), ...problem ? this._problem(problem) : []];
@@ -106,7 +109,7 @@ export class ProviderSection {
         return parts.length ? [label(parts.join('  |  '), 'usagestat-detail')] : [];
     }
 
-    _waiting() {
+    waiting() {
         const name = providerDisplayName(this._provider);
         if (!this._store.loading) {
             return [
@@ -126,6 +129,14 @@ export class ProviderSection {
             return this._window(title, track, label(_('Loading...'), 'usagestat-muted'));
         });
         return [label(name, 'usagestat-provider-heading'), status, separator(), ...placeholders];
+    }
+
+    /** The same for an account below another one: a line instead of placeholders. */
+    waitingInTab() {
+        return [
+            label(providerDisplayName(this._provider), 'usagestat-provider-heading'),
+            label(this._store.loading ? _('Fetching usage...') : _('No usage fetched yet.'), 'usagestat-muted'),
+        ];
     }
 
     _hubMessages() {

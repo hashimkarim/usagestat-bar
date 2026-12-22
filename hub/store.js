@@ -1,7 +1,7 @@
 // This computer's hub connection and the entries it last showed.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {fileExists, readFile, readJson, writeJson} from '../core/files.js';
+import {createFolder, readFile, readJson, writeJson} from '../core/files.js';
 import {hubAddresses, isHex} from './address.js';
 
 const directory = () => `${GLib.get_user_config_dir()}/usagestat-bar`;
@@ -93,25 +93,27 @@ export async function cacheHubEntries(document) {
 
 /** Calls back when one of the named files changes. Returns a function that stops watching. */
 export function watchHubFiles(names, callback) {
-    GLib.mkdir_with_parents(directory(), 0o700);
-    const monitor = Gio.File.new_for_path(directory()).monitor_directory(Gio.FileMonitorFlags.NONE, null);
-    const id = monitor.connect('changed', (_monitor, file) => {
-        if (names.includes(file.get_basename()))
-            callback();
+    const cancellable = new Gio.Cancellable();
+    let monitor = null, id = 0;
+    const start = async () => {
+        // A folder that does not exist yet cannot be watched.
+        await createFolder(directory(), cancellable);
+        cancellable.set_error_if_cancelled();
+        monitor = Gio.File.new_for_path(directory()).monitor_directory(Gio.FileMonitorFlags.NONE, null);
+        id = monitor.connect('changed', (_monitor, file) => {
+            if (names.includes(file.get_basename()))
+                callback();
+        });
+    };
+    start().catch(error => {
+        if (!cancellable.is_cancelled())
+            console.error(`UsageStat Bar: failed to watch ${directory()}: ${error.message}`);
     });
     return () => {
-        monitor.disconnect(id);
-        monitor.cancel();
+        cancellable.cancel();
+        monitor?.disconnect(id);
+        monitor?.cancel();
     };
-}
-
-/** Where usage comes from: 'hub', 'local', or 'setup' until someone chooses. */
-export function selectedSource(settings) {
-    if (settings.get_string('usage-source') === 'hub')
-        return 'hub';
-    const configured = ['usagestat', 'usagestat-dev']
-        .some(name => fileExists(`${GLib.get_user_config_dir()}/${name}/config.toml`));
-    return settings.get_boolean('source-selected') || configured ? 'local' : 'setup';
 }
 
 export function hubProvider({key, providerId, displayName}) {

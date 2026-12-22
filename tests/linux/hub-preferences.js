@@ -2,9 +2,9 @@ import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
 import GLib from 'gi://GLib';
 import {assert, equal} from '../assert.js';
-import {all, ask, run, until} from './hub-ui.js';
+import {all, ask, pause, run, until} from './hub-ui.js';
 import {settings} from '../../platforms/linux/settings.js';
-import {loadHub} from '../../hub/store.js';
+import {loadHub, saveHub} from '../../hub/store.js';
 import {encodeCode, pairing} from '../hub-fixture.js';
 import {fillPreferencesWindow} from '../../prefs/window.js';
 
@@ -84,6 +84,21 @@ run(app, async () => {
     source._forget.emit('clicked');
     await until(() => !source._hub.visible, 'forgotten hub');
     assert(!await loadHub() && !source._hub.visible, 'The hub was not forgotten');
+    // A pairing that is already being saved must not come back after Forget.
+    const late = {id: 'ab'.repeat(16), name: 'late', token: 'late', addresses: [{url: address, trust: 'ca'}]};
+    source._run(async () => {
+        await pause(300);
+        await saveHub(late);
+        return '';
+    });
+    source._forget.emit('clicked');
+    await pause(1000);
+    assert(!await loadHub() && !source._hub.visible, 'A forgotten hub came back');
+    await saveHub(late);
+    await source._showPairedHub();
+    equal(source._hub.subtitle, '');
+    source._forget.emit('clicked');
+    await until(() => !source._hub.visible, 'forgotten late hub');
     window.close();
     print('Passed: hub preferences');
 });

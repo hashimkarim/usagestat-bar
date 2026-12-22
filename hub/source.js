@@ -55,6 +55,8 @@ export class HubSource {
         this.document = null;
         this.receivedAt = null;
         this.warning = '';
+        /** When the hub last answered or failed to. */
+        this.finishedAt = null;
     }
 
     refresh() {
@@ -104,20 +106,28 @@ export class HubSource {
             const document = await fetchHub(hub, cancellable);
             if (cancellable.is_cancelled())
                 return;
-            await cacheHubEntries(document);
-            if (cancellable.is_cancelled())
-                return;
             this.document = document;
             this.receivedAt = new Date().toISOString();
             received = this.entries();
+            await this._cache(document);
         } catch (error) {
             warning = error.message;
         }
         if (cancellable.is_cancelled())
             return;
         this.warning = warning;
+        this.finishedAt = new Date();
         this._pending = null;
         this._notify(received);
+    }
+
+    /** Only the preferences read the cache, so a full disk must not hide the reading. */
+    async _cache(document) {
+        try {
+            await cacheHubEntries(document);
+        } catch (error) {
+            console.error(`UsageStat Bar: failed to save the hub's entries: ${error.message}`);
+        }
     }
 
     // Every refresh may record an address; only another connection matters here.

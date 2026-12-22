@@ -34,7 +34,7 @@ export const PROVIDERS = [
     ['windsurf', 'Windsurf'],
 ];
 
-export const PROVIDER_NAMES = Object.fromEntries(PROVIDERS);
+const PROVIDER_NAMES = Object.fromEntries(PROVIDERS);
 const PROVIDER_IDS = new Set(PROVIDERS.map(([id]) => id));
 const DEPRECATED_PROVIDER_IDS = new Set(["mock"]);
 export const DEFAULT_HIDDEN_IDS = new Set(["synthetic", "smoke"]);
@@ -43,6 +43,16 @@ export function configPath(binary = '') {
     const binaryName = binary ? GLib.path_get_basename(binary) : '';
     const configDir = binaryName.includes('usagestat-dev') ? 'usagestat-dev' : 'usagestat';
     return GLib.build_filenamev([GLib.get_user_config_dir(), configDir, 'config.toml']);
+}
+
+/** The configurations of the stable and the development CLI. */
+export const localConfigPaths = () => [configPath(), configPath('usagestat-dev')];
+
+/** Where usage comes from: 'hub', 'local', or 'setup' until someone chooses. */
+export function usageSource(settings, hasLocalConfig) {
+    if (settings.get_string('usage-source') === 'hub')
+        return 'hub';
+    return settings.get_boolean('source-selected') || hasLocalConfig ? 'local' : 'setup';
 }
 
 export function defaultConfig() {
@@ -136,7 +146,7 @@ export function makeProviderInstanceId(id) {
     return `${id}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function providerAlias(id) {
+function providerAlias(id) {
     return {
         opencodego: 'opencode-go',
         kimik2: 'kimi-k2',

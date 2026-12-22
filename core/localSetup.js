@@ -3,12 +3,16 @@
 // the desktop while a file or a login shell is slow.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {installedUsagestat, LOGIN_SHELL_LOOKUP} from './cli.js';
-import {configPath, defaultConfig, formatConfigToml, parseConfig} from './config.js';
+import {LOGIN_SHELL_LOOKUP, usagestatPaths} from './cli.js';
+import {configPath, defaultConfig, formatConfigToml, localConfigPaths, parseConfig, usageSource} from './config.js';
 import {isNotFound} from './files.js';
 
+/** Where the settings say usage comes from, see `usageSource`. */
+export const selectedSource = settings => usageSource(settings,
+    localConfigPaths().some(path => GLib.file_test(path, GLib.FileTest.EXISTS)));
+
 export function findAiUsage(override = '') {
-    const installed = installedUsagestat(override);
+    const installed = usagestatPaths(override).find(path => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE)) ?? null;
     if (installed || override)
         return installed;
     try {
@@ -48,7 +52,7 @@ export function loadConfig(binary = '') {
         return readConfig(path);
     } catch (error) {
         if (!isNotFound(error)) {
-            logError(error, `UsageStat Bar: failed to read ${path}`);
+            console.error(`UsageStat Bar: failed to read ${path}: ${error.message}`);
             return defaultConfig();
         }
     }

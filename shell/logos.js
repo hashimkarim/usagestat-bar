@@ -5,7 +5,7 @@ import St from 'gi://St';
 import {providerBaseId, providerKey} from '../core/config.js';
 import {customIconCachePath, customIconSvgFromBytes} from '../core/customIcons.js';
 import {fileExists, readFile, readJson, readText, writeFile} from '../core/files.js';
-import {bundledProviderIconVersion, providerIconPath, resolveProviderIcon, selectedProviderIcon, useBundledCatalog} from '../core/providerMetadata.js';
+import {bundledProviderIconVersion, clearProviderCatalog, providerIconPath, resolveProviderIcon, selectedProviderIcon, useBundledCatalog} from '../core/providerMetadata.js';
 import {clampPercent} from './format.js';
 import {fillLogo, FILL_MODES, svgViewBox} from './logoSvg.js';
 
@@ -17,12 +17,6 @@ async function readOrNull(read) {
     } catch {
         return null;
     }
-}
-
-async function saveLogo(path, svg) {
-    if (!fileExists(path))
-        await writeFile(path, svg);
-    return path;
 }
 
 /**
@@ -43,12 +37,13 @@ export class Logos {
 
     destroy() {
         this._cancellable.cancel();
+        clearProviderCatalog();
     }
 
     async loadCatalog() {
-        if (!bundledProviderIconVersion)
-            useBundledCatalog(await readJson(`${this._folder}/manifest.json`, this._cancellable));
+        const catalog = await readJson(`${this._folder}/manifest.json`, this._cancellable);
         this._cancellable.set_error_if_cancelled();
+        useBundledCatalog(catalog);
     }
 
     /** Looks at the files again the next time they are shown; someone may have replaced an image. */
@@ -77,8 +72,9 @@ export class Logos {
             const file = await readOrNull(() => readFile(provider.iconPath, this._cancellable));
             const svg = file ? customIconSvgFromBytes(file.bytes, color) : '';
             if (svg)
-                return {path: await saveLogo(customIconCachePath(svg), svg), svg};
+                return {path: await this._save(customIconCachePath(svg), svg), svg};
         }
+        this._cancellable.set_error_if_cancelled();
         for (const path of this._candidates(provider)) {
             const svg = await readOrNull(() => readText(path, this._cancellable));
             if (svg !== null)
@@ -89,6 +85,7 @@ export class Logos {
 
     async prepare(provider, fill) {
         const artwork = await this.artwork(provider);
+        this._cancellable.set_error_if_cancelled();
         if (!artwork)
             return null;
         const {path, original = artwork.svg} = artwork;
@@ -98,7 +95,13 @@ export class Logos {
             return {path, ratio: width / height};
         const name = GLib.path_get_basename(path).replace(/\.svg$/, '');
         const hash = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, svg, -1).slice(0, 16);
-        return {path: await saveLogo(`${cacheFolder()}/${name}-${hash}.svg`, svg), ratio: width / height};
+        return {path: await this._save(`${cacheFolder()}/${name}-${hash}.svg`, svg), ratio: width / height};
+    }
+
+    async _save(path, svg) {
+        if (!await fileExists(path, this._cancellable))
+            await writeFile(path, svg, {cancellable: this._cancellable});
+        return path;
     }
 
     _candidates(provider) {
@@ -148,6 +151,8 @@ export class Logos {
         try {
             logo = await this.prepare(provider, fill);
         } catch (error) {
+            if (this._cancellable.is_cancelled())
+                return;
             console.error(`UsageStat Bar: failed to prepare a logo: ${error.message}`);
         }
         if (this._cancellable.is_cancelled())

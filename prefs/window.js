@@ -1,6 +1,6 @@
 import Gtk from 'gi://Gtk?version=4.0';
 import '../core/bundledIcons.js';
-import {selectedSource} from '../hub/store.js';
+import {selectedSource} from '../core/localSetup.js';
 import {AppearancePage} from './appearancePage.js';
 import {BehaviourPage} from './behaviourPage.js';
 import {HubProvidersPage} from './hubProvidersPage.js';

@@ -24,30 +24,6 @@
       <default>0</default>
       <summary>Position inside the selected panel box</summary>
     </key>
-    <key name="indicator-style" type="s">
-      <default>'meter'</default>
-      <summary>Panel indicator style</summary>
-    </key>
-    <key name="show-label" type="b">
-      <default>true</default>
-      <summary>Show provider or percent text in the panel</summary>
-    </key>
-    <key name="warning-threshold" type="i">
-      <default>75</default>
-      <summary>Used percentage where warning state starts</summary>
-    </key>
-    <key name="danger-threshold" type="i">
-      <default>90</default>
-      <summary>Used percentage where danger state starts</summary>
-    </key>
-    <key name="limit-threshold" type="i">
-      <default>100</default>
-      <summary>Used percentage where limit reached state starts</summary>
-    </key>
-    <key name="notify-threshold-crossing" type="b">
-      <default>false</default>
-      <summary>Notify when a provider crosses a threshold</summary>
-    </key>
     <key name="usage-thresholds" type="s">
       <default>'[{"id":"warning","label":"Warning","percent":75,"color":"#f6d32d","notify":false},{"id":"danger","label":"Danger","percent":90,"color":"#ff5f57","notify":false},{"id":"limit","label":"Limit reached","percent":100,"color":"#ff2d55","notify":false}]'</default>
       <summary>JSON usage threshold definitions</summary>
@@ -83,10 +59,6 @@
     <key name="danger-color" type="s">
       <default>'#ff5f57'</default>
       <summary>Danger meter color</summary>
-    </key>
-    <key name="limit-color" type="s">
-      <default>'#ff2d55'</default>
-      <summary>Limit reached meter color</summary>
     </key>
     <key name="neutral-color" type="s">
       <default>'#e6edf3'</default>

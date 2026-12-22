@@ -15,6 +15,9 @@ import {PopupAlignment} from './popupAlignment.js';
 import {PopupView, scrollStep} from './popupView.js';
 import {UsageStore} from './usageStore.js';
 
+// Settings that only the preferences use.
+const NOT_SHOWN = ['preferences-provider', 'provider-usage-windows'];
+
 /** The button in the top bar with its popup. Owns everything the extension runs. */
 export const UsageIndicator = GObject.registerClass(
 class UsageIndicator extends PanelMenu.Button {
@@ -37,11 +40,11 @@ class UsageIndicator extends PanelMenu.Button {
         this.popup = new PopupView({...shared, menu: this.menu, extension, refresh: () => this.refresh()});
         this._alignment = new PopupAlignment(this.menu, this.settings);
 
-        this.menu.connect('open-state-changed', (_menu, isOpen) => {
+        this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
             const [pinned] = this.store.pinnedKeys;
             if (isOpen && pinned && pinned !== this.store.activeId)
                 this.store.activate(pinned);
-        });
+        }, this);
         this.connect('scroll-event', (_actor, event) => this._onScroll(event));
         this.settings.connectObject('changed', (_settings, key) => this._onSettingChanged(key), this);
         this._addShortcuts();
@@ -50,11 +53,12 @@ class UsageIndicator extends PanelMenu.Button {
             this.settings.get_int('panel-index'), this.settings.get_string('panel-position'));
         this.update();
         this._watchIcons();
-        this.store.refresh();
+        this.store.start();
     }
 
     destroy() {
         this.settings.disconnectObject(this);
+        this.menu.disconnectObject(this);
         this._removeShortcuts();
         this._stopTimer();
         this._stopIconUpdates?.();
@@ -128,6 +132,8 @@ class UsageIndicator extends PanelMenu.Button {
     }
 
     _onSettingChanged(key) {
+        if (NOT_SHOWN.includes(key) || this._shortcuts.includes(key))
+            return;
         switch (key) {
         case 'usage-source':
         case 'source-selected':

@@ -91,7 +91,10 @@ class PathSection {
             this.row.add_row(row);
     }
 
-    /** Runs `inspect` now, on demand and when one of the settings changes. */
+    /**
+     * Runs `inspect` now, on demand and when one of the settings changes. It returns
+     * the `status`, and optionally a new `subtitle` and what to do `afterwards`.
+     */
     watch(keys, inspect) {
         this._inspect = inspect;
         for (const key of keys)
@@ -112,11 +115,15 @@ class PathSection {
         try {
             result = await this._inspect(requested);
         } catch (error) {
-            result = ['error', error.message];
+            result = {status: ['error', error.message]};
         }
         // A newer check or the closed window has replaced this one.
-        if (run === this._run && !this._page.closed)
-            this.status.finish(...result);
+        if (run !== this._run || this._page.closed)
+            return;
+        const {status, subtitle = this.row.subtitle, afterwards} = result;
+        this.row.subtitle = subtitle;
+        this.status.finish(...status);
+        afterwards?.();
     }
 
     async _choose() {
@@ -151,17 +158,15 @@ export function binarySection(page, settings) {
         section.showPath(binary);
         section.row.subtitle = binary || _('Not found');
         if (!binary)
-            return ['error', _('Not found')];
+            return {status: ['error', _('Not found')]};
         let version;
         try {
             const {stdout} = await runChecked([binary, '--version'], page.cancellable);
             version = firstLine(stdout) || binary;
         } catch (error) {
-            return ['error', _('Failed to run'), error.message];
+            return {status: ['error', _('Failed to run'), error.message]};
         }
-        if (binary === settingsBinary(settings))
-            section.row.subtitle = `${version} · ${binary}`;
-        return ['success', version];
+        return {status: ['success', version], subtitle: `${version} · ${binary}`};
     });
     return section.row;
 }
@@ -194,7 +199,7 @@ export function pluginSection(page, settings, rescanned) {
         section.showPath(path);
         if (!binary) {
             section.row.subtitle = path;
-            return ['warning', _('No binary')];
+            return {status: ['warning', _('No binary')]};
         }
         section.row.subtitle = (chosen ? _('%s (override)') : _('%s (binary default)')).format(path);
 
@@ -204,15 +209,16 @@ export function pluginSection(page, settings, rescanned) {
         try {
             providers = JSON.parse(stdout);
         } catch {
-            return ['error', _('Failed to parse output')];
+            return {status: ['error', _('Failed to parse output')]};
         }
         if (!providers.length)
-            return ['warning', _('No providers found')];
+            return {status: ['warning', _('No providers found')]};
         const count = `${providers.length} ${providers.length === 1 ? _('provider') : _('providers')}`;
-        section.row.subtitle = `${count} · ${path}${chosen ? ` ${_('(override)')}` : ''}`;
-        if (requested)
-            rescanned();
-        return ['success', count];
+        return {
+            status: ['success', count],
+            subtitle: `${count} · ${path}${chosen ? ` ${_('(override)')}` : ''}`,
+            afterwards: requested ? rescanned : null,
+        };
     });
     return section.row;
 }

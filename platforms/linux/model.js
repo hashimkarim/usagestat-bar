@@ -1,10 +1,10 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {fetchProviderUsage, fetchProviderManifests, normalizeBackendSnapshot} from '../../core/cli.js';
-import {findAiUsage, loadConfig} from '../../core/localSetup.js';
+import {findAiUsage, loadConfig, selectedSource} from '../../core/localSetup.js';
 import {configPath, enabledProviders, providerKey, providerDisplayName} from '../../core/config.js';
 import {HubSource} from '../../hub/source.js';
-import {hubProvider, selectedSource} from '../../hub/store.js';
+import {hubProvider} from '../../hub/store.js';
 import {hubNotes} from '../../hub/readings.js';
 import {httpsUrl} from '../../hub/address.js';
 import {jsonSetting} from './settings.js';

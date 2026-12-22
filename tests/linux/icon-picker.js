@@ -115,6 +115,36 @@ app.connect('activate', () => {
             if (dashboardLog.query_exists(null)) dashboardLog.delete(null);
             window.set_visible_page(page);
         }
+        const sourceRun = page._checks._run;
+        const codex = page.setup.providers.find(p => providerKey(p) === 'codex');
+        const before = codex.source;
+        try {
+            const started = [];
+            page._checks._run = ({source}) => new Promise(resolve => started.push({source, resolve}));
+            page._checks._checks.clear();
+            page.render('codex');
+            await wait(() => started.some(({source}) => source === before));
+            const mode = row(provider(page, 'codex'), 'Mode');
+            const other = [...Array(mode.model.get_n_items()).keys()].find(i => i !== mode.selected);
+            mode.selected = other;
+            const chosen = mode.model.get_string(other);
+            equal(codex.source, chosen);
+            await wait(() => started.some(({source}) => source === chosen));
+            const says = text => all(provider(page, 'codex')).some(w => w instanceof Gtk.Label && w.tooltip_text === text);
+            started.find(({source}) => source === before).resolve({state: 'failed', message: 'The old source'});
+            await pause(100);
+            assert(!says('The old source'), 'A check of the previous source was shown');
+            started.find(({source}) => source === chosen).resolve({state: 'ok', message: 'The new source'});
+            await wait(() => says('The new source'));
+            page._checks.afterTyping(codex, () => {});
+            page.render('codex');
+            equal(page._checks._timers.size, 0);
+            checks.push('changing the source checks the new one and drops answers and timers of the old one');
+        } finally {
+            page._checks._run = sourceRun;
+            page.setup.assign(codex, 'source', before);
+            page.render();
+        }
         const bundled = {id: 'fixture-bundled', enabled: false};
         const extension = {id: 'fixture-extension', enabled: false};
         const customSource = {id: 'fixture-custom', enabled: false, customCommand: 'echo custom'};

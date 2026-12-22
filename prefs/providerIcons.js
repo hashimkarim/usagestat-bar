@@ -25,12 +25,17 @@ function themedFile(file, color) {
     const name = file.get_basename().replace(/\.svg$/i, '');
     const directory = `${GLib.get_user_cache_dir()}/usagestat-bar/provider-icons`;
     const themed = Gio.File.new_for_path(`${directory}/${name}-${hash.slice(0, 16)}.svg`);
-    if (!themed.query_exists(null)) {
+    if (themed.query_exists(null))
+        return themed;
+    try {
         GLib.mkdir_with_parents(directory, 0o755);
         themed.replace_contents(new TextEncoder().encode(svg.replaceAll('currentColor', color)),
             null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        return themed;
+    } catch {
+        // A full disk costs the color, not the icon.
+        return file;
     }
-    return themed;
 }
 
 /** Finds the icon of a provider the way the bar does. */

@@ -14,12 +14,12 @@ ln -s "$test_root/old-link-target" "$install_target"
 XDG_DATA_HOME="$test_root/data" "$source_dir/install.sh"
 test -f "$test_root/old-link-target/sentinel"
 test ! -L "$install_target"
-python3 - "$test_root/extension.zip" "$install_target" <<'PY'
+python3 - "$test_root/extension.zip" "$install_target" "$source_dir" <<'PY'
 import json
 from pathlib import Path
 import sys
 import zipfile
-archive, target = sys.argv[1:]
+archive, target = sys.argv[1:3]
 expected = {'extension.js', 'prefs.js', 'core', 'hub', 'prefs', 'shell', 'stylesheet.css',
             'metadata.json', 'schemas', 'assets', 'LICENSE'}
 with zipfile.ZipFile(archive) as package:
@@ -27,6 +27,12 @@ with zipfile.ZipFile(archive) as package:
     assert {name.split('/')[0] for name in paths} == expected
     assert 'schemas/gschemas.compiled' not in paths
     assert json.loads(package.read('metadata.json'))['uuid'] == 'usagestat-bar@hashimkarim'
+    root = Path(sys.argv[3])
+    modules = {str(path.relative_to(root)) for folder in ('core', 'hub', 'prefs', 'shell')
+               for path in (root / folder).rglob('*') if path.is_file()} | {'extension.js', 'prefs.js'}
+    folders = ('core/', 'hub/', 'prefs/', 'shell/')
+    packaged = {name for name in paths if not name.endswith('/') and (name.startswith(folders) or name.endswith('.js'))}
+    assert packaged == modules, packaged ^ modules
     prefix = 'assets/provider-icons/'
     assert not any(name.startswith(prefix + folder) for name in paths for folder in ['react/', 'sources/', 'scripts/'])
     assert not any(name.startswith(prefix) and name.endswith('.js') for name in paths)

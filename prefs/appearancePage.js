@@ -1,7 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import GObject from 'gi://GObject';
-import {loadConfig} from '../core/localSetup.js';
-import {selectedSource} from '../hub/store.js';
+import {loadConfig, selectedSource} from '../core/localSetup.js';
 import {settingsBinary} from './command.js';
 import {watchHubProviders} from './hubProviders.js';
 import {_} from './i18n.js';

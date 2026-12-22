@@ -11,6 +11,13 @@ export function useBundledCatalog(catalog) {
     activateProviderCatalog();
 }
 
+/** Forgets everything `useBundledCatalog` and later updates set. */
+export function clearProviderCatalog() {
+    providerIcons = providerIconVersion = PROVIDER_ICON_FILES = bundledProviderIconVersion = undefined;
+    library = bundledCatalog = iconRoot = null;
+    iconIdentities.clear();
+}
+
 export const providerIconChoices = (...args) => library.searchProviderIcons(...args);
 export const providerIconPath = (file, bundledRoot) => `${iconRoot || bundledRoot}/${file}`;
 

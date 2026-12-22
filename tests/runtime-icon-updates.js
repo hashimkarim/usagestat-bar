@@ -69,6 +69,21 @@ activateProviderCatalog();
 const restarted = new ProviderIconUpdater({root: `${root}/cache`, automatic: false, fetch, clock: () => timestamp});
 await restarted.start();
 equal(providerIconVersion, '999.0.0', 'Cached generation must load without a download');
+
+// Leaving while a generation is being prepared must not bring it back.
+activateProviderCatalog();
+let prepare, preparing;
+const started = new Promise(resolve => { preparing = resolve; });
+const leaving = new ProviderIconUpdater({root: `${root}/cache`, automatic: false, fetch, clock: () => timestamp,
+    onActivate: () => new Promise(resolve => { prepare = resolve; preparing(); })});
+const start = leaving.start();
+await started;
+leaving.stop();
+prepare();
+await start;
+equal(providerIconVersion, bundledProviderIconVersion, 'A stopped updater must not change the icons');
+activateProviderCatalog();
+await restarted.reload();
 const manifest = Gio.File.new_for_path(`${root}/cache/999.0.0-${hash}/manifest.json`);
 manifest.replace_contents(new TextEncoder().encode('{}'), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
 await restarted.reload();

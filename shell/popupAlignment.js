@@ -30,6 +30,8 @@ export class PopupAlignment {
 
     destroy() {
         this._menu.sourceActor.disconnectObject(this);
+        // Uncovers Shell's own method again.
+        delete this._menu._boxPointer._reposition;
         if (this._laterId)
             global.compositor.get_laters().remove(this._laterId);
         this._laterId = 0;

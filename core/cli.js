@@ -1,10 +1,12 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {providerBaseId} from './config.js';
+import {isExecutable} from './files.js';
 
 const COMMAND_TIMEOUT_SECONDS = 90;
 
-const commonPaths = () => [
+/** Where the CLI may be: only the chosen path, or else the common install locations. */
+export const usagestatPaths = override => override ? [override] : [
     GLib.getenv('USAGESTAT_CLI'),
     `${GLib.get_home_dir()}/.local/bin/usagestat`,
     '/home/linuxbrew/.linuxbrew/bin/usagestat',
@@ -14,20 +16,17 @@ const commonPaths = () => [
     '/usr/bin/usagestat',
 ].filter(Boolean);
 
-const isExecutable = path => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE);
-
 // A desktop session may not have the PATH a login shell sets up.
 export const LOGIN_SHELL_LOOKUP = ['bash', '-lc', 'command -v usagestat'];
 
-/** The CLI at the chosen path, or in a common install location. */
-export function installedUsagestat(override = '') {
-    return (override ? [override] : commonPaths()).find(isExecutable) || null;
-}
-
+/** The path of the CLI, or null. A chosen path that does not work is never replaced by another CLI. */
 export async function locateUsagestat(override = '', cancellable = null) {
-    const installed = installedUsagestat(override);
-    if (installed || override)
-        return installed;
+    for (const path of usagestatPaths(override)) {
+        if (await isExecutable(path, cancellable))
+            return path;
+    }
+    if (override)
+        return null;
     try {
         const {stdout} = await runAsync(LOGIN_SHELL_LOOKUP, cancellable);
         return stdout.trim() || null;
@@ -48,18 +47,21 @@ export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS 
         let timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
             timeoutId = 0;
             timedOut = true;
-            try {
-                proc.force_exit();
-            } catch {
-                // Process may have already exited.
-            }
+            proc.force_exit();
             return GLib.SOURCE_REMOVE;
         });
-        const cancelId = cancellable?.connect(() => proc.force_exit());
-
-        proc.communicate_utf8_async(null, cancellable, (process, result) => {
+        const stopTimer = () => {
             if (timeoutId)
                 GLib.source_remove(timeoutId);
+            timeoutId = 0;
+        };
+        const cancelId = cancellable?.connect(() => {
+            stopTimer();
+            proc.force_exit();
+        });
+
+        proc.communicate_utf8_async(null, cancellable, (process, result) => {
+            stopTimer();
             if (cancelId)
                 cancellable.disconnect(cancelId);
 
@@ -79,13 +81,18 @@ export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS 
     });
 }
 
-export async function fetchProviderUsage(provider, cancellable, {cliPath = '', pluginDir = '', configFile = '', onUsage = null} = {}) {
+/**
+ * Reads one provider's usage. A caller that has already looked for the CLI passes
+ * `binary`, null when there is none; otherwise it is looked for at `cliPath`.
+ */
+export async function fetchProviderUsage(provider, cancellable, options = {}) {
+    const {configFile = '', onUsage = null} = options;
+    const pluginDir = (options.pluginDir ?? '').trim();
     const providerId = providerBaseId(provider);
-    pluginDir = pluginDir.trim();
     if (provider?.customCommand || provider?.custom === true || provider?.source === 'custom')
         return fetchCustomCommandUsage(provider, cancellable);
 
-    const binary = await locateUsagestat(cliPath, cancellable);
+    const {binary = await locateUsagestat(options.cliPath, cancellable)} = options;
     if (!binary)
         throw new Error('usagestat CLI was not found on PATH or in common install locations.');
 
@@ -126,9 +133,11 @@ export async function fetchProviderUsage(provider, cancellable, {cliPath = '', p
     return snapshot;
 }
 
-export async function fetchProviderManifests(cancellable, {cliPath = '', pluginDir = '', configFile = ''} = {}) {
-    pluginDir = pluginDir.trim();
-    const binary = await locateUsagestat(cliPath, cancellable);
+/** Lists what the CLI's plugins say about themselves. The options are those of `fetchProviderUsage`. */
+export async function fetchProviderManifests(cancellable, options = {}) {
+    const {configFile = ''} = options;
+    const pluginDir = (options.pluginDir ?? '').trim();
+    const {binary = await locateUsagestat(options.cliPath, cancellable)} = options;
     if (!binary)
         throw new Error('usagestat CLI was not found on PATH or in common install locations.');
 

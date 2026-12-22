@@ -1,6 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import GObject from 'gi://GObject';
-import {selectedSource} from '../hub/store.js';
+import {selectedSource} from '../core/localSetup.js';
 import {binarySection, iconLibrarySection, pluginSection} from './cliRows.js';
 import {_} from './i18n.js';
 import {Page} from './page.js';

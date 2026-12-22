@@ -95,7 +95,8 @@ export class SourceChecks {
         this._timers.delete(key);
     }
 
-    close() {
+    /** Drops the checks waiting for typing to stop, for when the rows close or are drawn again. */
+    stopAllWaiting() {
         for (const id of this._timers.values())
             GLib.source_remove(id);
         this._timers.clear();
@@ -154,8 +155,10 @@ export class SourceStatus {
             return;
         }
         this._show('waiting', _('Checking source...'));
+        const checked = fingerprint(this._provider);
         const {state, message} = await this._checks.result(this._provider);
-        if (this._page.closed)
+        // The source may have been edited since; that starts a check of its own.
+        if (this._page.closed || checked !== fingerprint(this._provider))
             return;
         this._show(state, message);
         if (state === 'failed')

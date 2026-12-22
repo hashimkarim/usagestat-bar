@@ -2,14 +2,21 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
 import {assert, equal, rejects} from './assert.js';
+import {trackSources} from './live-sources.js';
 import {fetchProviderManifests, fetchProviderUsage, normalizeBackendSnapshot,
     normalizeCostSummary, parseUsageJson, runAsync} from '../core/cli.js';
 import {configPath, defaultConfig, enabledProviders, ensureProviderShape, formatConfigToml,
     parseConfigToml, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
 import {bundledProviderIds, findAiUsage, loadConfig, saveConfig} from '../core/localSetup.js';
+import {folderNames, writeFile} from '../core/files.js';
+import * as metadata from '../core/providerMetadata.js';
+import {hasLocalConfig, loadConfig as loadConfigAsync, watchConfig} from '../shell/localConfig.js';
 
 const root = GLib.path_get_dirname(GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]));
 const fixture = `${root}/tests/fixtures/usagestat`;
+// These tests replace the configuration, which must never be a person's own.
+if (!GLib.get_user_config_dir().startsWith(`${GLib.get_tmp_dir()}/usagestat-contract.`))
+    throw new Error('Run tests/run.sh, which prepares a temporary home');
 const tests = [];
 const test = (name, callback) => tests.push({name, callback});
 const read = path => new TextDecoder().decode(Gio.File.new_for_path(path).load_contents(null)[1]);
@@ -236,6 +243,78 @@ test('a signalled process reports its signal status without a GLib assertion', a
 });
 
 const loop = new GLib.MainLoop(null, false);
+test('a caller that found no CLI never gets another one, but custom commands still run', async () => {
+    await rejects(() => fetchProviderUsage({id: 'codex'}, null, {binary: null}), /not found/);
+    const custom = {id: 'mine', customCommand: `${fixture} --json usage --provider codex`};
+    equal((await fetchProviderUsage(custom, null, {binary: null})).providerId, 'codex');
+});
+test('cancelling a command leaves no timer behind', async () => {
+    const {live, restore} = trackSources();
+    try {
+        const cancellable = new Gio.Cancellable();
+        const running = runAsync(['sleep', '30'], cancellable).then(() => 'finished', () => 'stopped');
+        equal(live.size, 1);
+        cancellable.cancel();
+        equal(live.size, 0);
+        equal(await running, 'stopped');
+    } finally {
+        restore();
+    }
+});
+test('files get private folders and folders list everything in them', async () => {
+    const folder = `${GLib.get_user_cache_dir()}/files-test/below`;
+    const names = Array.from({length: 600}, (_item, index) => `${index}.txt`);
+    for (const name of names)
+        await writeFile(`${folder}/${name}`, name);
+    equal((await folderNames(folder)).size, names.length);
+    const info = Gio.File.new_for_path(folder).query_info('unix::mode', Gio.FileQueryInfoFlags.NONE, null);
+    equal(info.get_attribute_uint32('unix::mode') & 0o777, 0o700);
+});
+test('the catalog can be forgotten and used again', () => {
+    const {bundledProviderIconVersion: version} = metadata;
+    const catalog = JSON.parse(read(`${root}/assets/provider-icons/manifest.json`));
+    metadata.clearProviderCatalog();
+    equal([metadata.providerIcons, metadata.providerIconVersion, metadata.bundledProviderIconVersion],
+        [undefined, undefined, undefined]);
+    metadata.useBundledCatalog(catalog);
+    equal(metadata.resolveProviderIcon('codex').id, metadata.resolveProviderIcon('Codex').id);
+    assert(!version || version === metadata.bundledProviderIconVersion);
+});
+test('a configuration is noticed on a computer that had none', async () => {
+    const folder = GLib.path_get_dirname(configPath());
+    const aside = `${folder}-aside`;
+    if (GLib.file_test(folder, GLib.FileTest.EXISTS))
+        Gio.File.new_for_path(folder).move(Gio.File.new_for_path(aside), Gio.FileCopyFlags.NONE, null, null);
+    const cancellable = new Gio.Cancellable();
+    let calls = 0;
+    const stop = watchConfig(() => calls++);
+    const until = async wanted => {
+        for (let turn = 0; turn < 50 && !wanted(); turn++)
+            await delay(100);
+        assert(wanted(), 'No change was reported');
+    };
+    try {
+        equal(await hasLocalConfig(cancellable), false);
+        await loadConfigAsync('', cancellable);
+        await until(() => calls > 0);
+        equal(await hasLocalConfig(cancellable), true);
+        await delay(300);
+        calls = 0;
+        saveConfig(defaultConfig());
+        await until(() => calls > 0);
+    } finally {
+        stop();
+    }
+    calls = 0;
+    saveConfig(defaultConfig());
+    await delay(500);
+    equal(calls, 0);
+    if (GLib.file_test(aside, GLib.FileTest.EXISTS)) {
+        Gio.File.new_for_path(configPath()).delete(null);
+        Gio.File.new_for_path(folder).delete(null);
+        Gio.File.new_for_path(aside).move(Gio.File.new_for_path(folder), Gio.FileCopyFlags.NONE, null, null);
+    }
+});
 test('bundled catalog follows the CLI installation and discovers new plugin IDs through symlinks', () => {
     const prefix = `${GLib.get_user_cache_dir()}/bundle-test`;
     const write = (path, text) => {

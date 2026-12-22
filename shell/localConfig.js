@@ -1,44 +1,77 @@
 // The configuration of the usagestat CLI, read without blocking the desktop.
 import Gio from 'gi://Gio';
-import {configPath, defaultConfig, formatConfigToml, parseConfig} from '../core/config.js';
-import {isNotFound, readText, writeFile} from '../core/files.js';
+import GLib from 'gi://GLib';
+import {configPath, defaultConfig, formatConfigToml, localConfigPaths, parseConfig} from '../core/config.js';
+import {fileExists, isNotFound, readText, writeFile} from '../core/files.js';
 
-const readConfig = async path => parseConfig(await readText(path));
+const {CHANGES_DONE_HINT, CREATED, MOVED_IN, RENAMED} = Gio.FileMonitorEvent;
+
+const readConfig = async (path, cancellable) => parseConfig(await readText(path, cancellable));
 
 // The development CLI starts from the stable one's configuration.
-async function initialConfig(path) {
+async function initialConfig(path, cancellable) {
     try {
-        return path === configPath() ? defaultConfig() : await readConfig(configPath());
+        return path === configPath() ? defaultConfig() : await readConfig(configPath(), cancellable);
     } catch {
         return defaultConfig();
     }
 }
 
-/** Reads the configuration, creating the default one on first use. */
-export async function loadConfig(binary) {
+export async function hasLocalConfig(cancellable) {
+    const found = await Promise.all(localConfigPaths().map(path => fileExists(path, cancellable)));
+    return found.includes(true);
+}
+
+/** Reads the configuration, creating the default one on first use. Fails only when cancelled. */
+export async function loadConfig(binary, cancellable) {
     const path = configPath(binary);
     try {
-        return await readConfig(path);
+        return await readConfig(path, cancellable);
     } catch (error) {
+        cancellable.set_error_if_cancelled();
         if (!isNotFound(error)) {
             console.error(`UsageStat Bar: failed to read ${path}: ${error.message}`);
             return defaultConfig();
         }
     }
-    const config = await initialConfig(path);
-    await writeFile(path, formatConfigToml(config));
+    const config = await initialConfig(path, cancellable);
+    try {
+        await writeFile(path, formatConfigToml(config), {cancellable});
+    } catch (error) {
+        cancellable.set_error_if_cancelled();
+        console.error(`UsageStat Bar: failed to create ${path}: ${error.message}`);
+    }
     return config;
+}
+
+function watch(monitor, callback) {
+    const id = monitor.connect('changed', (_monitor, file, _other, event) => callback(file, event));
+    return () => {
+        monitor.disconnect(id);
+        monitor.cancel();
+    };
+}
+
+function watchFile(path, callback) {
+    const monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    return watch(monitor, (_file, event) => {
+        if (event === CHANGES_DONE_HINT || event === RENAMED)
+            callback();
+    });
 }
 
 /** Calls back when the configuration of either CLI changes. Returns a function that stops watching. */
 export function watchConfig(callback) {
-    const monitors = [configPath(), configPath('usagestat-dev')].map(path =>
-        Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null));
-    for (const monitor of monitors) {
-        monitor.connect('changed', (_monitor, _file, _other, event) => {
-            if (event === Gio.FileMonitorEvent.CHANGES_DONE_HINT || event === Gio.FileMonitorEvent.RENAMED)
-                callback();
-        });
-    }
-    return () => monitors.forEach(monitor => monitor.cancel());
+    const watches = new Map(localConfigPaths().map(path => [path, watchFile(path, callback)]));
+    // A file cannot be watched before its folder exists, so watch for the folder too.
+    const parent = Gio.File.new_for_path(GLib.get_user_config_dir());
+    const stopParent = watch(parent.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null), (folder, event) => {
+        const path = `${folder.get_path()}/config.toml`;
+        if (!watches.has(path) || event !== CREATED && event !== MOVED_IN)
+            return;
+        watches.get(path)();
+        watches.set(path, watchFile(path, callback));
+        callback();
+    });
+    return () => [...watches.values(), stopParent].forEach(stop => stop());
 }

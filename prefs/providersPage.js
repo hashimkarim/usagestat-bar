@@ -32,7 +32,7 @@ class UsageStatProvidersPage extends ProviderListPage {
         super(settings, provider => this.setup.manifestOf(provider));
         this.setup = new ProviderSetup(settings, this.cancellable);
         this._checks = new SourceChecks(settings, this.cancellable);
-        this.onClose(() => this._checks.close());
+        this.onClose(() => this._checks.stopAllWaiting());
         /** Failed requests whose solution was already shown. */
         this.explainedRequests = new Set();
 
@@ -75,6 +75,7 @@ class UsageStatProvidersPage extends ProviderListPage {
     }
 
     render(expandedKey = null) {
+        this._checks.stopAllWaiting();
         const shown = this.setup.providers.filter(({tabParent}) => !tabParent);
         const hidden = shown.filter(provider => provider.hidden).sort(byName);
         const disabled = shown.filter(provider => !provider.hidden && provider.enabled === false).sort(byName);

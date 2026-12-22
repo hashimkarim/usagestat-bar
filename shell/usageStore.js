@@ -1,9 +1,9 @@
 import Gio from 'gi://Gio';
 import {fetchProviderManifests, fetchProviderUsage, locateUsagestat} from '../core/cli.js';
-import {configPath, enabledProviders, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
+import {configPath, enabledProviders, providerBaseId, providerDisplayName, providerKey, usageSource} from '../core/config.js';
 import {HubSource} from '../hub/source.js';
-import {hubProvider, selectedSource} from '../hub/store.js';
-import {loadConfig, watchConfig} from './localConfig.js';
+import {hubProvider} from '../hub/store.js';
+import {hasLocalConfig, loadConfig, watchConfig} from './localConfig.js';
 import {ThresholdAlerts} from './thresholdAlerts.js';
 import {windowLabels} from './usageWindows.js';
 
@@ -19,8 +19,11 @@ export class UsageStore {
         this._display = display;
         this._changed = changed;
         this.alerts = new ThresholdAlerts(display);
+        this._lifetime = new Gio.Cancellable();
+        /** Cancelled when another source is selected. */
         this._cancellable = new Gio.Cancellable();
         this._loading = false;
+        this._hasLocalConfig = false;
         this._binary = null;
         this.hub = new HubSource(settings, received => this._hubChanged(received));
         this._stopWatching = watchConfig(() => this._configChanged());
@@ -28,7 +31,19 @@ export class UsageStore {
         this._clear();
     }
 
+    /** Finds out where usage comes from and reads it. */
+    async start() {
+        this._hasLocalConfig = await hasLocalConfig(this._lifetime);
+        if (this._lifetime.is_cancelled())
+            return;
+        if (this._selectedSource === this.source)
+            await this.refresh();
+        else
+            await this.syncSource();
+    }
+
     destroy() {
+        this._lifetime.cancel();
         this._cancellable.cancel();
         this._stopWatching();
         this.hub.dispose();
@@ -99,7 +114,7 @@ export class UsageStore {
 
     /** Starts over when the setting names another source. */
     async syncSource() {
-        if (selectedSource(this._settings) === this.source)
+        if (this._selectedSource === this.source)
             return;
         this._cancellable.cancel();
         this._cancellable = new Gio.Cancellable();
@@ -132,14 +147,16 @@ export class UsageStore {
     async reloadProviders() {
         if (this.source !== 'local')
             return;
-        const cancellable = this._cancellable;
-        await this._loadProviders(cancellable);
-        if (!cancellable.is_cancelled())
+        if (await this._loadProviders(this._cancellable))
             this._changed();
     }
 
+    get _selectedSource() {
+        return usageSource(this._settings, this._hasLocalConfig);
+    }
+
     _clear() {
-        this.source = selectedSource(this._settings);
+        this.source = this._selectedSource;
         this.providers = [];
         this.usage = new Map();
         this.errors = new Map();
@@ -156,17 +173,41 @@ export class UsageStore {
     }
 
     async _configChanged() {
+        this._hasLocalConfig = await hasLocalConfig(this._lifetime);
+        if (this._lifetime.is_cancelled())
+            return;
         await this.syncSource();
         await this.reloadProviders();
     }
 
-    async _loadProviders(cancellable) {
+    async _readSetup(cancellable) {
         const binary = await locateUsagestat(this._settings.get_string('usagestat-cli-path'), cancellable);
-        const config = await loadConfig(binary ?? '');
+        const config = await loadConfig(binary ?? '', cancellable);
+        return {binary, configFile: configPath(binary ?? ''), providers: enabledProviders(config)};
+    }
+
+    /**
+     * Reads which CLI and providers to use, or null once cancelled. When the
+     * settings change meanwhile, every caller gets the newest answer.
+     */
+    async _loadProviders(cancellable) {
+        let reading, setup;
+        this._reading = this._readSetup(cancellable);
+        do {
+            reading = this._reading;
+            try {
+                setup = await reading;
+            } catch (error) {
+                if (cancellable.is_cancelled())
+                    return null;
+                throw error;
+            }
+        } while (reading !== this._reading);
         if (cancellable.is_cancelled())
-            return;
-        this._binary = binary;
-        this._setProviders(enabledProviders(config));
+            return null;
+        this._binary = setup.binary;
+        this._setProviders(setup.providers);
+        return setup;
     }
 
     async _refreshLocal() {
@@ -175,28 +216,34 @@ export class UsageStore {
         const cancellable = this._cancellable;
         this._loading = true;
         this._changed();
+        try {
+            await this._readUsage(cancellable);
+        } finally {
+            // Another source has its own refresh by now.
+            if (!cancellable.is_cancelled()) {
+                this._loading = false;
+                this.lastRefreshAt = new Date();
+                this._changed();
+            }
+        }
+    }
 
-        await this._loadProviders(cancellable);
-        const options = {
-            cliPath: this._binary ?? '',
-            pluginDir: this._settings.get_string('usagestat-plugin-dir'),
-            configFile: configPath(this._binary ?? ''),
-        };
+    async _readUsage(cancellable) {
+        const setup = await this._loadProviders(cancellable);
+        if (!setup)
+            return;
+        const {binary, configFile, providers} = setup;
+        const options = {binary, configFile, pluginDir: this._settings.get_string('usagestat-plugin-dir')};
         await this._loadManifests(options, cancellable);
-        for (const provider of this.providers) {
+        for (const provider of providers) {
             if (cancellable.is_cancelled())
                 return;
             await this._fetchUsage(provider, options, cancellable);
         }
-        if (cancellable.is_cancelled())
-            return;
-        this._loading = false;
-        this.lastRefreshAt = new Date();
-        this._changed();
     }
 
     async _loadManifests(options, cancellable) {
-        if (!this._binary)
+        if (!options.binary)
             return;
         try {
             const manifests = await fetchProviderManifests(cancellable, options);
@@ -234,8 +281,7 @@ export class UsageStore {
             if (!stale && !snapshot.resetWindows.length)
                 this.alerts.check(key, displayName, snapshot);
         }
-        if (!this.hub.loading)
-            this.lastRefreshAt = new Date();
+        this.lastRefreshAt = this.hub.finishedAt;
         this._changed();
     }
 

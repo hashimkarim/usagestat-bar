@@ -73,6 +73,7 @@ export class SourceRows {
             this._setup.assign(this._provider, 'source', source);
             update();
             sourceChanged();
+            this._status.recheck();
         }));
         update();
         return row;

@@ -108,6 +108,7 @@ export class DisplaySettings {
     /** Lets the preferences list windows without running the CLI. */
     rememberWindows(key, labels, {waitingForReset = false} = {}) {
         const all = this._json('provider-usage-windows', {});
+        // Listing `labels` first keeps their order, last their newest names.
         const next = waitingForReset ? {...labels, ...all[key], ...labels} : labels;
         if (!Object.keys(next).length || JSON.stringify(all[key]) === JSON.stringify(next))
             return;

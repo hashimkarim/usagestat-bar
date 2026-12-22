@@ -288,6 +288,65 @@ export default class BaselineDriver extends Extension {
             equal(app._indicator.store.errors.size, 0);
             equal(app._indicator.store.usage.get('codex').usage.primary.usedPercent, 25);
         });
+        // A label repeats the text of the actor inside it.
+        const texts = actor => actor.get_n_children() ? actor.get_children().flatMap(texts) : [actor.text].filter(Boolean);
+        const popup = () => texts(app._indicator.popup.content);
+        await check('accounts inside a tab show everything their provider reports', async () => {
+            writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'enriched'});
+            await app._indicator.refresh();
+            for (const line of ['Credits: 17 left', 'Code review: 63% left'])
+                equal(popup().filter(text => text === line).length, 2);
+            writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'normal'});
+            await app._indicator.refresh();
+        });
+        await check('waiting for usage shows placeholders once and a line for each account', async () => {
+            const {store} = app._indicator;
+            const {usage} = store;
+            const waiting = () => popup().filter(text => text === 'Fetching usage...').length;
+            try {
+                store._loading = true;
+                store.usage = new Map();
+                app._indicator.update();
+                equal([waiting(), popup().filter(text => text === 'Loading...').length], [1, 3]);
+                app._indicator.popup._updateClock();
+                store.usage = new Map([['codex', usage.get('codex')]]);
+                app._indicator.update();
+                assert(popup().includes('Fixture work account'));
+                equal([waiting(), popup().filter(text => text === 'Loading...').length], [1, 0]);
+            } finally {
+                store._loading = false;
+                store.usage = usage;
+                app._indicator.update();
+            }
+        });
+        await check('an unusable CLI path runs no other CLI and does not block later refreshes', async () => {
+            const {settings, store} = app._indicator;
+            const log = Gio.File.new_for_path(GLib.getenv('USAGESTAT_FIXTURE_LOG'));
+            const runs = () => new TextDecoder().decode(log.load_contents(null)[1]).trim().split('\n').length;
+            const path = settings.get_string('usagestat-cli-path');
+            try {
+                settings.set_string('usagestat-cli-path', '/missing/usagestat');
+                await this._until(() => store.cliMissing, 'the missing CLI');
+                const before = runs();
+                await app._indicator.refresh();
+                equal(runs(), before);
+                assert(popup().includes('usagestat CLI not found'), popup().join(' | '));
+            } finally {
+                settings.set_string('usagestat-cli-path', path);
+            }
+            await this._until(() => !store.cliMissing, 'the CLI');
+            await app._indicator.refresh();
+            equal(store.errors.size, 0);
+        });
+        await check('settings that change nothing on screen do not redraw it', async () => {
+            const {settings, popup: view} = app._indicator;
+            const first = view.content.get_first_child();
+            settings.set_string('preferences-provider', 'codex');
+            settings.set_strv('usagestat-shortcut-refresh', ['<Super>F9']);
+            assert(view.content.get_first_child() === first, 'The popup was rebuilt');
+            settings.reset('preferences-provider');
+            settings.reset('usagestat-shortcut-refresh');
+        });
         await check('TypeSafe billing and protection errors render without false quota meters', async () => {
             const labels = actor => [actor.text || '', ...(actor.get_children?.() || []).flatMap(labels)];
             const actors = actor => [actor, ...(actor.get_children?.() || []).flatMap(actors)];
@@ -335,6 +394,12 @@ export default class BaselineDriver extends Extension {
             }
         });
         await check('disable/re-enable preserves settings and restores the indicator', async () => {
+            const alignment = app._indicator._alignment;
+            const pointer = app._indicator.menu._boxPointer;
+            assert(Object.hasOwn(pointer, '_reposition'));
+            alignment.destroy();
+            assert(!Object.hasOwn(pointer, '_reposition'), 'The popup keeps a replaced method');
+            alignment.destroy = () => {};
             Main.extensionManager.disableExtension(UUID);
             await this._until(() => !this._app()?._indicator, 'extension disabled');
             Main.extensionManager.enableExtension(UUID);

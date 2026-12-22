@@ -48,10 +48,12 @@ export class PopupView {
             actor.connect('scroll-event', (_actor, event) => this._onScroll(event));
         for (const actor of [header, this.tabs, this.content])
             menu.box.add_child(actor);
-        menu.connect('open-state-changed', (_menu, isOpen) => isOpen ? this._startClock() : this._stopClock());
+        menu.connectObject('open-state-changed',
+            (_menu, isOpen) => isOpen ? this._startClock() : this._stopClock(), this);
     }
 
     destroy() {
+        this._menu.disconnectObject(this);
         this._stopClock();
     }
 
@@ -167,13 +169,17 @@ export class PopupView {
             return this._message(_('usagestat CLI not found'),
                 _('Install usagestat, add it to PATH, or set USAGESTAT_CLI before GNOME Shell starts.'));
         }
-        const actors = new ProviderSection(this, active).actors([this._clock()]);
+        const section = new ProviderSection(this, active);
+        if (section.isWaiting)
+            return section.waiting();
+        const actors = section.actors([this._clock()]);
         const snapshot = this.store.usage.get(activeId);
         // Accounts of a provider that failed as a whole have nothing to add.
-        if (this.store.errors.has(activeId) || !snapshot || snapshotError(snapshot) && !snapshot.hub)
+        if (this.store.errors.has(activeId) || snapshotError(snapshot) && !snapshot.hub)
             return actors;
         const accounts = this.store.accountsOf(activeId)
-            .flatMap(account => [separator(), ...new ProviderSection(this, account).actors()]);
+            .map(account => new ProviderSection(this, account))
+            .flatMap(account => [separator(), ...account.isWaiting ? account.waitingInTab() : account.actors()]);
         return [...actors, ...accounts];
     }
 

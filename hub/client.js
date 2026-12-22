@@ -150,7 +150,6 @@ async function sendPublic(url, {method, path, token, body}, cancellable, connect
 /** A cancellable that also stops after a number of seconds. `clear` ends both. */
 function deadline(parent, seconds) {
     const cancellable = new Gio.Cancellable();
-    const parentId = parent.connect(() => cancellable.cancel());
     let timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
         timer = 0;
         cancellable.cancel();
@@ -161,6 +160,10 @@ function deadline(parent, seconds) {
             GLib.source_remove(timer);
         timer = 0;
     };
+    const parentId = parent.connect(() => {
+        stopTimer();
+        cancellable.cancel();
+    });
     return {
         cancellable,
         stopTimer,
@@ -244,10 +247,15 @@ export async function fetchHub(hub, cancellable = new Gio.Cancellable(), timeout
     if (document.hub.id !== hub.id)
         throw new Error('Another hub answered at this address');
     const addresses = hubAddresses(document.hub.addresses);
-    await rememberHub(hub, {
-        name: document.hub.name,
-        last: answer.address,
-        ...addresses.length && {addresses},
-    });
+    try {
+        await rememberHub(hub, {
+            name: document.hub.name,
+            last: answer.address,
+            ...addresses.length && {addresses},
+        });
+    } catch (error) {
+        // The reading is worth showing even when nothing can be saved.
+        console.error(`UsageStat Bar: failed to save the hub's address: ${error.message}`);
+    }
     return document;
 }

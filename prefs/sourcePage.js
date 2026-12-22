@@ -2,9 +2,10 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
+import {selectedSource} from '../core/localSetup.js';
 import {fetchHub} from '../hub/client.js';
 import {pairHub, pairingAttempt} from '../hub/pairing.js';
-import {cacheHubEntries, forgetHub, loadHub, saveHub, selectedSource} from '../hub/store.js';
+import {cacheHubEntries, forgetHub, loadHub, saveHub} from '../hub/store.js';
 import {_} from './i18n.js';
 import {Page} from './page.js';
 import {textButton} from './widgets.js';
@@ -19,6 +20,7 @@ class UsageStatSourcePage extends Page {
         this._settings = settings;
         /** Cancels the running action only; the page has its own cancellable. */
         this._action = new Gio.Cancellable();
+        this._running = Promise.resolve();
         this.onClose(() => this._action.cancel());
         this._busy = false;
         this._paired = null;
@@ -92,7 +94,8 @@ class UsageStatSourcePage extends Page {
 
     async _showPairedHub() {
         this._paired = await loadHub();
-        this._show();
+        if (!this.closed)
+            this._show();
     }
 
     _show() {
@@ -100,7 +103,7 @@ class UsageStatSourcePage extends Page {
         this._hub.visible = Boolean(hub);
         if (hub) {
             this._hub.title = hub.name;
-            this._hub.subtitle = hub.last.replace(/^https?:\/\//, '');
+            this._hub.subtitle = (hub.last ?? '').replace(/^https?:\/\//, '');
         }
         this._connection.description = hub
             ? ''
@@ -120,17 +123,30 @@ class UsageStatSourcePage extends Page {
         return this._result.get_css_classes().filter(name => name !== 'error');
     }
 
-    /** Runs one action at a time and shows how it ended. A newer action replaces it. */
-    async _run(action) {
+    /** Cancels the running action and starts the next one when it has ended, so they never write at once. */
+    _replaceAction(action) {
         this._action.cancel();
         const cancellable = new Gio.Cancellable();
         this._action = cancellable;
+        const previous = this._running;
+        const next = (async () => {
+            await previous;
+            cancellable.set_error_if_cancelled();
+            return action(cancellable);
+        })();
+        this._running = next.catch(() => {});
+        return {cancellable, finished: next};
+    }
+
+    /** Runs an action and shows how it ended, unless a newer one replaced it. */
+    async _run(action) {
+        const {cancellable, finished} = this._replaceAction(action);
         this._busy = true;
         this._say(_('Connecting…'));
         this._show();
         let text, failed = false;
         try {
-            text = await action(cancellable);
+            text = await finished;
         } catch (error) {
             text = error.message;
             failed = true;
@@ -143,10 +159,16 @@ class UsageStatSourcePage extends Page {
     }
 
     async _forgetHub() {
-        this._action.cancel();
+        const {cancellable, finished} = this._replaceAction(() => forgetHub());
         this._busy = false;
         this._say('');
-        await forgetHub();
+        try {
+            await finished;
+        } catch (error) {
+            if (cancellable.is_cancelled())
+                return;
+            this._say(error.message, true);
+        }
         await this._showPairedHub();
     }
 
@@ -156,6 +178,7 @@ class UsageStatSourcePage extends Page {
         if (this._attempt?.text !== text)
             this._attempt = {text, ...pairingAttempt(text)};
         const hub = await pairHub(this._attempt, cancellable);
+        cancellable.set_error_if_cancelled();
         await saveHub(hub);
         this._attempt = null;
         this._code.text = '';

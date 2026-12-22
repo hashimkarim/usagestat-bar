@@ -5,6 +5,8 @@ import {fetchHub} from '../hub/client.js';
 import {parsePairingCode, pairingAttempt, pairHub} from '../hub/pairing.js';
 import {hubState} from '../hub/readings.js';
 import {hubEntries, cacheHubEntries, saveHub, loadHub, forgetHub} from '../hub/store.js';
+import {HubSource} from '../hub/source.js';
+import {trackSources} from './live-sources.js';
 import {connection, encodeCode, fixture, pairing, startHub} from './hub-fixture.js';
 
 const TOKEN = 'fixture-read-token';
@@ -115,6 +117,34 @@ await cacheHubEntries(reset);
 check((await hubEntries())[0].windows.some(window => window.id === 'Session'), 'a limit that just reset stays selectable');
 const cached = new TextDecoder().decode(Gio.File.new_for_path(hubsPath.replace('hubs', 'hub-entries')).load_contents(null)[1]);
 check(!cached.includes(TOKEN) && !cached.includes('"used"'), 'the entry cache has no token or readings');
+
+// Showing usage matters more than saving what the preferences list.
+const entriesFile = Gio.File.new_for_path(hubsPath.replace('hubs', 'hub-entries'));
+entriesFile.delete(null);
+entriesFile.get_child('blocked').make_directory_with_parents(null);
+hub.body = fixture(); hub.body.hub.addresses = prefixed;
+await saveHub(saved);
+const settings = {get_string: () => 'hub', get_strv: () => []};
+let shown = null;
+const source = new HubSource(settings, received => { shown = received; });
+await source.refresh();
+check(shown?.length === 5 && source.warning === '' && source.entries().length === 5, 'a reading is shown when its entries cannot be saved');
+entriesFile.get_child('blocked').delete(null);
+entriesFile.delete(null);
+source.dispose();
+
+const {live, restore} = trackSources();
+hub.hold = true;
+const leaving = new HubSource(settings, () => {});
+const ended = leaving.refresh();
+while (!hub.held.length) await new Promise(resolve => setTimeout(resolve, 20));
+const running = live.size;
+leaving.dispose();
+check(running >= 2 && live.size === 0, 'leaving during a request leaves no timer behind');
+hub.release();
+await ended;
+restore();
+
 await saveHub({...saved, id: 'ab'.repeat(16)});
 check((await hubEntries()).length === 0, 'entries belong to one hub');
 await forgetHub();
