@@ -11,6 +11,7 @@ const isExternalCommand = provider => provider.customCommand || provider.custom 
 
 /** Whether both read the same usage, so that a reading of one also holds for the other. */
 const readsTheSame = (provider, other) => other !== null
+    && providerBaseId(provider) === providerBaseId(other)
     && (provider.source || 'auto') === (other.source || 'auto')
     && (provider.customCommand || '') === (other.customCommand || '');
 

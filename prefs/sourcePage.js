@@ -93,9 +93,13 @@ class UsageStatSourcePage extends Page {
     }
 
     async _showPairedHub() {
-        this._paired = await loadHub();
-        if (!this.closed)
-            this._show();
+        const reading = loadHub();
+        this._newestReading = reading;
+        const hub = await reading;
+        if (this.closed || reading !== this._newestReading)
+            return;
+        this._paired = hub;
+        this._show();
     }
 
     _show() {

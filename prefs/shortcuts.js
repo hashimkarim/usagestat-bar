@@ -11,6 +11,7 @@ const isFunctionKey = keyval => keyval >= Gdk.KEY_F1 && keyval <= Gdk.KEY_F35;
 
 /** Calls back with the pressed shortcut, or with null to remove it. */
 function askForShortcut(window, title, chosen) {
+    // The same kind of dialog as Page.ask(), so all of them look and behave alike.
     const dialog = new Adw.MessageDialog({
         transient_for: window,
         modal: true,
