@@ -20,3 +20,4 @@ gjs -m tests/hub-transport.js
 gjs -m tests/provider-catalog.js
 gjs -m tests/icon-update-data.js
 python3 tests/runtime-icon-updates.py
+python3 tests/store-rules-test.py

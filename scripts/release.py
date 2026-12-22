@@ -60,8 +60,6 @@ def config():
     data = read(ROOT / 'release.json')
     if data['schemaVersion'] != 1 or not re.fullmatch(SEMVER, data['version']):
         raise ValueError('release.json requires a semantic version (optionally alpha/beta/rc.N)')
-    if type(data['gnomeVersion']) is not int or data['gnomeVersion'] < 1:
-        raise ValueError('gnomeVersion must be a positive integer')
     if not data.get('gnomeShellVersions') or any(not re.fullmatch(r'\d+', version) for version in data['gnomeShellVersions']):
         raise ValueError('gnomeShellVersions must list tested GNOME Shell major versions')
     return data
@@ -158,7 +156,7 @@ def build(output, checks):
         subprocess.run(['bash', str(source / 'build.sh'), str(temp / 'gnome.zip')], check=True)
         gnome_name = f'usagestat-bar-{cfg["version"]}.shell-extension.zip'
         canonical_zip(temp / 'gnome.zip', output / gnome_name, epoch,
-                      {'version': cfg['gnomeVersion'], 'version-name': cfg['version'], 'shell-version': cfg['gnomeShellVersions']})
+                      {'version-name': cfg['version'], 'shell-version': cfg['gnomeShellVersions']})
         stage = temp / 'usagestat-bar'
         subprocess.run(['python3', str(source / 'platforms/linux/package.py'), 'stage', str(stage)], check=True)
         # The installer compiles schemas on the destination, avoiding host GLib output in portable assets.

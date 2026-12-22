@@ -6,7 +6,7 @@ import {connection, startHub, liveFixture} from '../hub-fixture.js';
 import {settings} from '../../platforms/linux/settings.js';
 import {Model, selectedUsage} from '../../platforms/linux/model.js';
 import {renderFiles, waybarOutput} from '../../platforms/linux/render.js';
-import {forgetHub, saveHub, mergeKeys} from '../../hub.js';
+import {forgetHub, saveHub, mergeKeys} from '../../hub/store.js';
 
 const prefs = settings();
 const config = GLib.get_user_config_dir();
@@ -36,7 +36,7 @@ equal(hub.calls, 0);
 passed('hub mode without a pairing asks for setup');
 
 const pair = (token, more) => saveHub(connection(hub, token, more));
-pair('first');
+await pair('first');
 await until(() => view().providers.length === 5, 'first reading');
 await pause(250); // The token watcher may read once more.
 const [max, team, codex] = view().providers;
@@ -103,7 +103,7 @@ equal(mergeKeys(['local', 'a', 'b'], ['a', 'b'], ['b']), ['b', 'local']);
 passed('entries can be hidden here, and saving pins keeps the other source');
 
 calls = hub.calls;
-pair('second');
+await pair('second');
 await until(() => hub.tokens.at(-1) === 'Bearer second', 'replaced token');
 await pause(250);
 equal(hub.calls, calls + 1);
@@ -111,23 +111,23 @@ assert(!JSON.stringify(view()).includes('second'), 'The view contains the token'
 passed('a new pairing with the same hub is used at once');
 
 calls = hub.calls;
-pair('second', {name: 'renamed', last: 'elsewhere'});
+await pair('second', {name: 'renamed', last: 'elsewhere'});
 await pause(400);
 equal(hub.calls, calls);
 passed('recording an address does not start a request');
 
-pair('third', {id: 'ab'.repeat(16), addresses: [{url: 'https://127.0.0.1:1', trust: 'pin'}]});
+await pair('third', {id: 'ab'.repeat(16), addresses: [{url: 'https://127.0.0.1:1', trust: 'pin'}]});
 await until(() => view().emptyMessage === 'Hub unreachable', 'another hub');
 assert(!hub.tokens.includes('Bearer third') && !view().providers.length, 'Another hub kept the old numbers');
 passed('another hub replaces the view, and its token goes nowhere else');
 
-pair('second');
+await pair('second');
 await until(() => view().providers.length === 5, 'restored pairing');
-forgetHub();
+await forgetHub();
 await until(() => view().emptyMessage.includes('Pair this computer') && !view().providers.length, 'forgotten hub');
 passed('forgetting the hub clears its numbers');
 
-pair('second');
+await pair('second');
 await until(() => view().providers.length === 5, 'pairing again');
 hub.hold = true;
 const late = model.refresh();

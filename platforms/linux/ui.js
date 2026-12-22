@@ -4,7 +4,7 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
-import {fillPreferencesWindow} from '../../preferences.js';
+import {fillPreferencesWindow} from '../../prefs/window.js';
 import {safeColor} from './model.js';
 import {TrayPage} from './trayPreferences.js';
 import {desktopActions, trayDesktop} from './desktop.js';

@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
-import {runAsync} from '../../cli.js';
+import {runAsync} from '../../core/cli.js';
 import {ROOT} from './settings.js';
 
 let GdkX11, LayerShell;

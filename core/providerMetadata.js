@@ -1,9 +1,16 @@
-import {catalog as bundledCatalog} from './assets/provider-icons/manifest.js';
 import {createProviderCatalog} from './providerCatalog.js';
 
 export let providerIcons, providerIconVersion, PROVIDER_ICON_FILES;
-export const bundledProviderIconVersion = bundledCatalog.packageVersion;
-let library, iconRoot = null;
+export let bundledProviderIconVersion;
+let library, bundledCatalog, iconRoot = null;
+
+/** Sets the catalog shipped with the app. Icons resolve only after this. */
+export function useBundledCatalog(catalog) {
+    bundledCatalog = catalog;
+    bundledProviderIconVersion = catalog.packageVersion;
+    activateProviderCatalog();
+}
+
 export const providerIconChoices = (...args) => library.searchProviderIcons(...args);
 export const providerIconPath = (file, bundledRoot) => `${iconRoot || bundledRoot}/${file}`;
 
@@ -27,7 +34,6 @@ export function activateProviderCatalog(data = bundledCatalog, root = null) {
         }
     }
 }
-activateProviderCatalog();
 
 // Build matching from the installed catalog, so every later bundle immediately
 // supplies defaults without a separate provider allowlist or saved fallback.

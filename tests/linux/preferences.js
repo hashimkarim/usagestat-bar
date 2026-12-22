@@ -4,9 +4,10 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
-import {fillPreferencesWindow} from '../../preferences.js';
+import {fillPreferencesWindow} from '../../prefs/window.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
-import {loadConfig, providerKey} from '../../config.js';
+import {providerKey} from '../../core/config.js';
+import {loadConfig} from '../../core/localSetup.js';
 import {assert, equal} from '../assert.js';
 
 String.prototype.format ??= imports.format.format;
@@ -37,8 +38,17 @@ function entry(root, title, text) {
     assert(widget, `Missing entry: ${title}`); widget.set_text(text);
 }
 function provider(page, key) {
-    const value = all(page).find(w => w instanceof Gtk.ListBoxRow && w._providerKey === key);
+    const value = all(page).find(w => w instanceof Gtk.ListBoxRow && w.name === key);
     assert(value, `Missing provider ${key}`); return value;
+}
+function select(comboRow, label) {
+    const labels = Array.from({length: comboRow.model.get_n_items()}, (_, i) => comboRow.model.get_string(i));
+    assert(labels.includes(label), `Missing choice ${label}`);
+    comboRow.selected = labels.indexOf(label);
+}
+function childProcesses() {
+    const [pid] = read('/proc/self/stat').split(' ');
+    return read(`/proc/${pid}/task/${pid}/children`).trim().split(' ').filter(Boolean);
 }
 function config() { return loadConfig(fixture).providers; }
 function read(path) { return new TextDecoder().decode(Gio.File.new_for_path(path).load_contents(null)[1]); }
@@ -65,30 +75,31 @@ app.connect('activate', () => {
         const appearance = pages.find(p => p.title === 'Appearance');
         const behaviour = pages.find(p => p.title === 'Behaviour');
         const tools = pages.find(p => p.title === 'Tools');
-        await wait(() => providers._manifests.size === 2);
+        await wait(() => providers.setup.manifests.size === 2);
         await check('preferences icons resolve and remain symbolic for both themes', () => {
             const theme = Gtk.IconTheme.get_for_display(window.get_display());
             const names = new Set(all(window).filter(widget => widget instanceof Gtk.Image || widget instanceof Adw.PreferencesPage)
                 .map(widget => widget.icon_name).filter(Boolean));
             // Include asynchronous success/error states that may not be visible yet.
-            for (const match of read(`${ROOT}/preferences.js`).matchAll(/['"]([a-z0-9-]+-symbolic)['"]/g)) names.add(match[1]);
+            const sources = Gio.File.new_for_path(`${ROOT}/prefs`).enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+            for (const info of sources) {
+                for (const match of read(`${ROOT}/prefs/${info.get_name()}`).matchAll(/['"]([a-z0-9-]+-symbolic)['"]/g)) names.add(match[1]);
+            }
             assert(names.size > 10, 'Preferences icon inventory was empty');
             const missing = [...names].filter(name => !theme.has_icon(name));
             equal(missing, [], `Missing UI icons: ${missing.join(', ')}`);
             const uncolored = [...names].filter(name => !theme.lookup_icon(name, null, 16, 1, Gtk.TextDirection.LTR, Gtk.IconLookupFlags.FORCE_SYMBOLIC).is_symbolic);
             equal(uncolored, [], `Icons cannot follow light/dark colors: ${uncolored.join(', ')}`);
         });
-        await check('all four preferences pages and provider navigation survive manifest loading', () => {
-            equal(pages.map(p => p.title).sort(), ['Appearance', 'Behaviour', 'Providers', 'Tools']);
+        await check('all five preferences pages and provider navigation survive manifest loading', () => {
+            equal(pages.map(p => p.title).sort(), ['Appearance', 'Behaviour', 'Providers', 'Source', 'Tools']);
             assert(window.get_visible_page() === providers);
             assert(provider(providers, 'claude').get_child().expanded, 'Target provider collapsed after discovery');
         });
         await check('display mode and multi-window appearance controls persist', () => {
             window.set_visible_page(behaviour);
-            const mode = all(behaviour).find(w => w instanceof Adw.ComboRow && w._values?.includes('remaining'));
-            // Display-mode rows use separate labels and values; select Used.
-            const display = mode || row(behaviour, 'Meter meaning');
-            display.selected = 1;
+            // The second choice is Used.
+            row(behaviour, 'Meter meaning').selected = 1;
             equal(prefs.get_string('display-mode'), 'used');
             window.set_visible_page(appearance);
             row(appearance, 'Usage bars per provider').adjustment.value = 3;
@@ -118,8 +129,7 @@ app.connect('activate', () => {
             const child = config().find(p => !before.has(providerKey(p)));
             equal(child.tabParent, 'codex');
             const childRow = provider(providers, providerKey(child));
-            const source = all(childRow).find(w => w instanceof Adw.ComboRow && w._values?.includes('api'));
-            source.selected = source._values.indexOf('api');
+            select(row(childRow, 'Mode'), 'api');
             entry(childRow, 'API key', 'synthetic-acceptance-token');
             const saved = config().find(p => p.instanceId === child.instanceId);
             equal(saved.apiKey, 'synthetic-acceptance-token'); equal(saved.source, 'api');
@@ -162,8 +172,7 @@ app.connect('activate', () => {
             await wait(() => Gio.File.new_for_path(`${out}/opened-links.jsonl`).query_exists(null));
             assert(read(`${out}/opened-links.jsonl`).includes('https://github.com/hashim-k/usagestat'));
             const terminal = row(tools, 'Open tools with');
-            assert(terminal._values.includes('XTerm'));
-            terminal.selected = terminal._values.indexOf('XTerm');
+            select(terminal, 'XTerm');
             const commandLog = GLib.getenv('USAGESTAT_UI_COMMAND_LOG');
             const calls = () => read(commandLog).trim().split('\n').map(line => JSON.parse(line))
                 .filter(entry => entry.command === 'usage' && !entry.options['--provider']).length;
@@ -188,7 +197,7 @@ app.connect('activate', () => {
         window.close();
         await check('closing preferences disconnects persistent settings and theme listeners', async () => {
             await pause(200);
-            assert(pages.every(page => page._closed && page._externalSignals.length === 0));
+            assert(pages.every(page => page.closed && page._closers.length === 0));
             prefs.set_int('panel-bar-count', 2);
             prefs.set_string('provider-icon-style', 'color');
             Adw.StyleManager.get_default().color_scheme = Adw.ColorScheme.FORCE_LIGHT;
@@ -202,10 +211,8 @@ app.connect('activate', () => {
                 pending = new Adw.PreferencesWindow({application: app, title: 'Pending source validation'});
                 fillPreferencesWindow(pending, prefs, {desktopPlacement: true});
                 pending.present();
-                const pendingPages = all(pending).filter(w => w instanceof Adw.PreferencesPage && w.title);
-                const processes = pendingPages.flatMap(page => [...(page._processes || [])]);
                 await pause(300);
-                const pids = processes.map(process => process.get_identifier()).filter(Boolean);
+                const pids = childProcesses();
                 assert(pids.length >= 3, 'No in-flight validations to cancel');
                 pending.close(); pending = null;
                 await wait(() => pids.every(pid => !Gio.File.new_for_path(`/proc/${pid}`).query_exists(null)));

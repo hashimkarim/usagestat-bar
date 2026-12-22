@@ -2,10 +2,11 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
 import {assert, equal, rejects} from './assert.js';
-import {bundledProviderIds, fetchProviderManifests, fetchProviderUsage, findAiUsage, normalizeBackendSnapshot,
-    normalizeCostSummary, parseUsageJson, runAsync} from '../cli.js';
+import {fetchProviderManifests, fetchProviderUsage, normalizeBackendSnapshot,
+    normalizeCostSummary, parseUsageJson, runAsync} from '../core/cli.js';
 import {configPath, defaultConfig, enabledProviders, ensureProviderShape, formatConfigToml,
-    loadConfig, parseConfigToml, providerBaseId, providerDisplayName, providerKey, saveConfig} from '../config.js';
+    parseConfigToml, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
+import {bundledProviderIds, findAiUsage, loadConfig, saveConfig} from '../core/localSetup.js';
 
 const root = GLib.path_get_dirname(GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]));
 const fixture = `${root}/tests/fixtures/usagestat`;

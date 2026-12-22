@@ -1,8 +1,9 @@
+import '../core/bundledIcons.js';
 import {catalog} from '../assets/provider-icons/manifest.js';
 import * as bundled from '../assets/provider-icons/index.js';
-import {createProviderCatalog} from '../providerCatalog.js';
+import {createProviderCatalog} from '../core/providerCatalog.js';
 import {activateProviderCatalog, resolveProviderIcon, providerIconChoices, providerIconPath,
-    selectedProviderIcon} from '../providerMetadata.js';
+    selectedProviderIcon} from '../core/providerMetadata.js';
 import {equal} from './assert.js';
 
 const live = createProviderCatalog(catalog);

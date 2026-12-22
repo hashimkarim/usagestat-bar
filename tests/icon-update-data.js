@@ -1,8 +1,9 @@
 import Gio from 'gi://Gio';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import GLib from 'gi://GLib';
+import '../core/bundledIcons.js';
 import {catalog} from '../assets/provider-icons/manifest.js';
-import {iconRelease, compareIconVersions, validateIconCatalog, sanitizeIconSvg, iconArchiveData, tarFiles} from '../iconUpdateData.js';
+import {iconRelease, compareIconVersions, validateIconCatalog, sanitizeIconSvg, iconArchiveData, tarFiles} from '../core/iconUpdateData.js';
 import {assert, equal} from './assert.js';
 const root = GLib.path_get_dirname(GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]));
 const rejects = fn => { let failed = false; try { fn(); } catch { failed = true; } assert(failed); };

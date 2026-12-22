@@ -133,9 +133,8 @@ counts do not claim those approvals.
 ## Versioning, publication and retry
 
 Update `release.json` and `docs/RELEASE_NOTES.md` together. Use semantic versions
-with optional `alpha.N`, `beta.N` or `rc.N`; increment `gnomeVersion` for each
-published GNOME package. Its metadata receives both versions while retaining
-the extension UUID. Runtime archives normalize timestamps/ownership/order for
+with optional `alpha.N`, `beta.N` or `rc.N`; the GNOME package receives it
+as `version-name`. extensions.gnome.org assigns its own `version` to each upload. Runtime archives normalize timestamps/ownership/order for
 deterministic contents from the same source and toolchain; compression-library
 versions can change archive bytes across build hosts even when the extracted
 payload is identical. Evidence itself varies between runs.

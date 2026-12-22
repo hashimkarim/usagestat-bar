@@ -3,10 +3,11 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf';
-import {fillPreferencesWindow} from '../../preferences.js';
+import {fillPreferencesWindow} from '../../prefs/window.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
-import {loadConfig, providerKey} from '../../config.js';
-import {providerIcons, providerIconVersion} from '../../providerMetadata.js';
+import {providerKey} from '../../core/config.js';
+import {loadConfig} from '../../core/localSetup.js';
+import {providerIcons, providerIconVersion} from '../../core/providerMetadata.js';
 import {assert, equal} from '../assert.js';
 
 String.prototype.format ??= imports.format.format;
@@ -29,7 +30,7 @@ function row(root, title) {
     assert(found, `Missing row ${title}`); return found;
 }
 function provider(page, key) {
-    const found = all(page).find(w => w instanceof Gtk.ListBoxRow && w._providerKey === key);
+    const found = all(page).find(w => w instanceof Gtk.ListBoxRow && w.name === key);
     assert(found, `Missing provider ${key}`); return found;
 }
 function button(root, tooltip) {
@@ -60,7 +61,7 @@ app.connect('activate', () => {
         window.present();
         const page = all(window).find(w => w instanceof Adw.PreferencesPage && w.title === 'Providers');
         window.set_visible_page(page);
-        await wait(() => page._manifests.size === 2);
+        await wait(() => page.setup.manifests.size === 2);
         const binary = row(window, 'Binary');
         binary.expanded = true;
         const replacement = `${GLib.get_tmp_dir()}/usagestat-refresh-${GLib.uuid_string_random()}`;
@@ -125,21 +126,21 @@ app.connect('activate', () => {
         bundleBinary.replace_contents(`#!/bin/sh\nexec ${GLib.shell_quote(fixture)} "$@"\n`, null, false, Gio.FileCreateFlags.NONE, null);
         bundleBinary.set_attribute_uint32('unix::mode', 0o700, Gio.FileQueryInfoFlags.NONE, null);
         prefs.set_string('usagestat-cli-path', bundleBinary.get_path());
-        await wait(() => page._bundledProviderIds.has(bundled.id));
-        page._config.providers.push(bundled, extension, customSource);
-        page._renderProviders();
-        const contains = (title, key) => all(row(page, title)).some(w => w._providerKey === key);
+        await wait(() => page.setup.bundledIds.has(bundled.id));
+        page.setup.config.providers.push(bundled, extension, customSource);
+        page.render();
+        const contains = (title, key) => all(row(page, title)).some(w => w.name === key);
         assert(contains('Bundled', bundled.id), 'New bundled plugin was classified as an extension');
         assert(contains('Third-party extensions', extension.id));
         assert(contains('Custom', customSource.id));
         assert(!all(page).some(w => w instanceof Adw.PreferencesGroup && w.title === 'Plugin Providers'));
         all(provider(page, bundled.id)).find(w => w instanceof Gtk.Switch).active = true;
-        assert(all(page._enabledList).some(w => w._providerKey === bundled.id));
+        assert(all(page.enabledList).some(w => w.name === bundled.id));
         assert(!contains('Bundled', bundled.id));
         all(provider(page, bundled.id)).find(w => w instanceof Gtk.Switch).active = false;
         assert(contains('Bundled', bundled.id));
         assert(row(page, 'Bundled').expanded, 'Targeted disabled provider must reveal its category');
-        for (const {expander, list} of page._disabledCategories.values()) {
+        for (const {expander, list} of page.disabledCategories.values()) {
             expander.expanded = false;
             for (let child = list.get_first_child(); child; child = child.get_next_sibling()) child.get_child().expanded = false;
         }
@@ -154,32 +155,32 @@ app.connect('activate', () => {
             scroll.vadjustment.value = scroll.vadjustment.upper - scroll.vadjustment.page_size;
             await screenshot(`disabled-categories-${dark ? 'dark' : 'light'}`);
         }
-        page._config.providers = page._config.providers.filter(p => ![bundled, extension, customSource].includes(p));
+        page.setup.config.providers = page.setup.config.providers.filter(p => ![bundled, extension, customSource].includes(p));
         prefs.set_string('usagestat-cli-path', fixture);
-        page._save();
-        page._renderProviders();
-        for (const {expander} of page._disabledCategories.values()) expander.expanded = false;
+        page.setup.save();
+        page.render();
+        for (const {expander} of page.disabledCategories.values()) expander.expanded = false;
         checks.push('disabled providers are grouped by installed bundle, extensions and custom commands, and toggling preserves classification');
         const originalIcons = prefs.get_string('provider-usage-settings');
         const pluginIcon = `${ROOT}/assets/provider-icons/codex.svg`;
-        page._manifests.set('typesafe', {name: 'TypeSafe', icon: {path: pluginIcon}});
-        page._manifests.set('fixture-plugin', {name: 'Unknown fixture plugin', icon: {path: pluginIcon}});
+        page.setup.manifests.set('typesafe', {name: 'TypeSafe', icon: {path: pluginIcon}});
+        page.setup.manifests.set('fixture-plugin', {name: 'Unknown fixture plugin', icon: {path: pluginIcon}});
         try {
-            equal(page._providerIconFile({id: 'typesafe'}), 'typesafeai.svg');
-            equal(page._providerIconFile({id: 'typesafe', instanceId: 'typesafe:work', displayName: 'Claude'}), 'typesafeai.svg');
-            equal(page._providerIconFile({id: 'fixture-plugin'}), pluginIcon);
-            page._manifests.get('fixture-plugin').name = 'Command Code';
-            equal(page._providerIconFile({id: 'fixture-plugin'}), 'commandcode.svg');
+            equal(page.icons.find({id: 'typesafe'}), 'typesafeai.svg');
+            equal(page.icons.find({id: 'typesafe', instanceId: 'typesafe:work', displayName: 'Claude'}), 'typesafeai.svg');
+            equal(page.icons.find({id: 'fixture-plugin'}), pluginIcon);
+            page.setup.manifests.get('fixture-plugin').name = 'Command Code';
+            equal(page.icons.find({id: 'fixture-plugin'}), 'commandcode.svg');
             prefs.set_string('provider-usage-settings', JSON.stringify({typesafe: {iconSource: 'openrouter'}}));
-            equal(page._providerIconFile({id: 'typesafe'}), 'openrouter.svg');
-            assert(page._providerIconFile({id: 'typesafe', iconPath: pluginIcon}).includes('/custom-icons/'));
+            equal(page.icons.find({id: 'typesafe'}), 'openrouter.svg');
+            assert(page.icons.find({id: 'typesafe', iconPath: pluginIcon}).includes('/custom-icons/'));
             prefs.set_string('provider-usage-settings', originalIcons);
-            equal(page._providerIconFile({id: 'typesafe', iconPath: '/missing/image.svg'}), 'typesafeai.svg');
+            equal(page.icons.find({id: 'typesafe', iconPath: '/missing/image.svg'}), 'typesafeai.svg');
             checks.push('new library defaults replace plugin artwork while custom choices and unknown-plugin fallbacks remain');
         } finally {
             prefs.set_string('provider-usage-settings', originalIcons);
-            page._manifests.delete('typesafe');
-            page._manifests.delete('fixture-plugin');
+            page.setup.manifests.delete('typesafe');
+            page.setup.manifests.delete('fixture-plugin');
         }
         const choose = async (key, query, id) => {
             const appearance = row(provider(page, key), 'Appearance');
@@ -188,15 +189,15 @@ app.connect('activate', () => {
             equal(all(appearance).filter(w => w instanceof Adw.PreferencesRow && ['Style override', 'Icon library', 'Custom icon'].includes(w.title)).map(w => w.title),
                 ['Style override', 'Icon library', 'Custom icon']);
             button(row(provider(page, key), 'Icon library')).emit('clicked');
-            const picker = page._iconPicker;
+            const picker = page.iconPicker;
             assert(picker?.visible, 'Picker did not open');
             const search = all(picker).find(w => w instanceof Gtk.SearchEntry);
             const cells = all(picker).filter(w => w instanceof Gtk.FlowBoxChild);
-            equal(cells.map(w => w._iconId).sort(), Object.keys(providerIcons).sort());
+            equal(cells.map(w => w.name).sort(), Object.keys(providerIcons).sort());
             search.set_text(query);
-            await wait(() => cells.find(w => w._iconId === id)?.get_child_visible() && cells.some(w => !w.get_child_visible()));
-            cells.find(w => w._iconId === id).get_child().emit('clicked');
-            await wait(() => !page._iconPicker);
+            await wait(() => cells.find(w => w.name === id)?.get_child_visible() && cells.some(w => !w.get_child_visible()));
+            cells.find(w => w.name === id).get_child().emit('clicked');
+            await wait(() => !page.iconPicker);
             assert(row(provider(page, key), 'Appearance').expanded, 'Appearance collapsed after selecting an icon');
         };
         await choose('codex', 'openrouter', 'openrouter');
@@ -228,7 +229,7 @@ app.connect('activate', () => {
         pixels.fill(0xff6600ff); pixels.savev(path, 'png', [], []);
         entry(provider(page, 'codex'), 'Custom icon', path).emit('activate');
         equal(config().find(p => p.id === 'codex' && !p.instanceId).iconPath, path);
-        const selected = page._providerIconFile(config().find(p => p.id === 'codex' && !p.instanceId));
+        const selected = page.icons.find(config().find(p => p.id === 'codex' && !p.instanceId));
         assert(selected.includes('/custom-icons/'), 'Custom image did not override the built-in provider');
         button(row(provider(page, 'codex'), 'Custom icon'), 'Clear custom icon').emit('clicked');
         assert(!config().find(p => p.id === 'codex' && !p.instanceId).iconPath);
@@ -237,7 +238,7 @@ app.connect('activate', () => {
 
         entry(provider(page, 'codex'), 'Custom icon', '/missing/image.svg');
         assert(row(provider(page, 'codex'), 'Custom icon').subtitle.includes('Image unavailable'));
-        equal(page._providerIconFile(config().find(p => p.id === 'codex' && !p.instanceId)), 'openrouter.svg');
+        equal(page.icons.find(config().find(p => p.id === 'codex' && !p.instanceId)), 'openrouter.svg');
         button(row(provider(page, 'codex'), 'Icon library'), 'Use default icon').emit('clicked');
         assert(!savedIcons().codex?.iconSource);
         assert(!config().find(p => p.id === 'codex' && !p.instanceId).iconPath);
@@ -275,20 +276,20 @@ app.connect('activate', () => {
             binary.expanded = true;
             window.set_visible_page(page);
             button(row(provider(page, 'codex'), 'Icon library')).emit('clicked');
-            const picker = page._iconPicker;
+            const picker = page.iconPicker;
             await screenshot(`icon-library-${dark ? 'dark' : 'light'}`);
             const search = all(picker).find(w => w instanceof Gtk.SearchEntry);
             search.set_text('no-such-provider-xyz');
             await wait(() => all(picker).some(w => w instanceof Gtk.Label && w.label === 'No matching icons' && w.visible));
             search.set_text('ChatGPT');
-            await wait(() => all(picker).some(w => w instanceof Gtk.FlowBoxChild && w._iconId === 'openai' && w.get_child_visible()));
+            await wait(() => all(picker).some(w => w instanceof Gtk.FlowBoxChild && w.name === 'openai' && w.get_child_visible()));
             await screenshot(`icon-search-${dark ? 'dark' : 'light'}`);
             picker.close();
         }
         checks.push('search handles aliases and empty results in light and dark themes');
         button(row(provider(page, 'codex'), 'Icon library')).emit('clicked');
         window.close();
-        await wait(() => page._closed && !page._iconPicker);
+        await wait(() => page.closed && !page.iconPicker);
         checks.push('closing preferences also closes the icon picker');
     })().catch(error => { failed = true; printerr(`${error.message}\n${error.stack}`); }).finally(() => {
         Gio.File.new_for_path(`${out}/result.json`).replace_contents(JSON.stringify({passed: !failed, checks}, null, 2),

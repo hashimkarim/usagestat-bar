@@ -11,7 +11,8 @@ import {Tray} from './tray.js';
 import {canAnchorToPanel, preparePanelWindow, anchorToPanel, dismissOutside} from './panelWindow.js';
 import {applyDesktopAppearance} from './waybarPreferences.js';
 import {desktopName} from './desktop.js';
-import {watchProviderIcons} from '../../providerIconUpdates.js';
+import {watchProviderIcons} from '../../core/providerIconUpdates.js';
+import {installIconFont} from './iconFont.js';
 
 // Keep the loaded layer-shell library in this process only. Desktop settings
 // and provider helpers may use GTK3 and must not inherit GTK4 through preload.
@@ -235,7 +236,8 @@ app.connect('startup', () => {
     exported.export(app.get_dbus_connection(), OBJECT);
     traySettingsId = trayConfig.connect('changed', syncTray);
     syncTray();
-    stopIconUpdates = watchProviderIcons((_status, changed) => { if (changed) model.emit(); });
+    stopIconUpdates = watchProviderIcons((_status, changed) => { if (changed) model.emit(); },
+        {onActivate: installIconFont});
     model.refresh();
     quitSignal = unixSignal(15, () => { quitSignal = 0; app.quit(); return GLib.SOURCE_REMOVE; });
 });

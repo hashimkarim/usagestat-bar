@@ -14,9 +14,9 @@ const bounds = actor => {
 };
 
 export async function runInteractions(driver) {
-    await driver._until(() => driver._app()?._indicator && !driver._app()._loading &&
-        driver._app()._visibleProviders?.length === 4, 'four fixture providers');
-    const app = driver._app(), settings = app._settings, results = [];
+    await driver._until(() => driver._app()?._indicator && !driver._app()._indicator.store.loading &&
+        driver._app()._indicator.store.tabs.length === 4, 'four fixture providers');
+    const app = driver._app(), settings = app._indicator.settings, results = [];
     Main.overview.hide(); await delay(700);
     const pointer = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     const move = async (x,y) => { pointer.notify_absolute_motion(GLib.get_monotonic_time(),x,y); await delay(100); };
@@ -33,7 +33,7 @@ export async function runInteractions(driver) {
         await delay(300);
     };
     const barClick = () => { const r=bounds(app._indicator); return click(r.x+r.w/2,r.y+r.h/2); };
-    const shown = () => app._panelProviders(settings.get_int('panel-bar-count')).map(p=>p.instanceId||p.id);
+    const shown = () => app._indicator.store.panelProviders(settings.get_int('panel-bar-count')).map(p=>p.instanceId||p.id);
     const output=GLib.getenv('USAGESTAT_TEST_OUTPUT_DIR');
     GLib.mkdir_with_parents(`${output}/frames`,0o700);
     let running=true, queue=Promise.resolve(), frame=0;
@@ -65,7 +65,7 @@ export async function runInteractions(driver) {
         result.screenshot=`${String(results.length+1).padStart(2,'0')}-${name}.png`;
         await capture(result.screenshot.slice(0,-4)); results.push(result);
     };
-    const setupActive=id=>{app._activeId=id;app._render();};
+    const setupActive=id=>{app._indicator.store.activate(id);};
     try {
         settings.set_int('panel-bar-count',2);
         settings.set_string('panel-position','left');
@@ -82,20 +82,20 @@ export async function runInteractions(driver) {
             for(const direction of [1,1,1,-1,-1,-1]) {
                 const before=shown(); await wheel(direction,app._indicator);
                 equal(shown()[0],'codex'); assert(shown()[1]!==before[1],'Wheel did not advance the free slot');
-                assert(app._activeId!=='codex','Bar scrolling selected the pin'); seen.push(shown());
+                assert(app._indicator.store.activeId!=='codex','Bar scrolling selected the pin'); seen.push(shown());
             }
             return seen;
         });
         await check('bar-scroll-disabled',async()=>{
-            settings.set_boolean('scroll-to-switch-provider',false); const before=app._activeId;
-            await wheel(1,app._indicator); equal(app._activeId,before);
+            settings.set_boolean('scroll-to-switch-provider',false); const before=app._indicator.store.activeId;
+            await wheel(1,app._indicator); equal(app._indicator.store.activeId,before);
             settings.set_boolean('scroll-to-switch-provider',true);
         });
         await check('click-opens-popup',async()=>{await barClick(); assert(app._indicator.menu.isOpen); return bounds(app._indicator.menu.actor);});
         await check('popup-scroll-both-directions',async()=>{
-            setupActive('claude'); await delay(200); await wheel(-1,app._switcher); equal(app._activeId,'codex');
-            await wheel(1,app._switcher); equal(app._activeId,'claude');
-            settings.set_boolean('scroll-popup-to-switch-provider',false); await wheel(1,app._switcher); equal(app._activeId,'claude');
+            setupActive('claude'); await delay(200); await wheel(-1,app._indicator.popup.tabs); equal(app._indicator.store.activeId,'codex');
+            await wheel(1,app._indicator.popup.tabs); equal(app._indicator.store.activeId,'claude');
+            settings.set_boolean('scroll-popup-to-switch-provider',false); await wheel(1,app._indicator.popup.tabs); equal(app._indicator.store.activeId,'claude');
             settings.set_boolean('scroll-popup-to-switch-provider',true);
         });
         await check('outside-click-dismisses',async()=>{await click(1400,850); assert(!app._indicator.menu.isOpen);});

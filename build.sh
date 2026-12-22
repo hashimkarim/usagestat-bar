@@ -10,32 +10,16 @@ fi
 stage_dir="$(mktemp -d -t usagestat-package.XXXXXX)"
 trap 'rm -rf -- "$stage_dir"' EXIT
 
-for app_file in extension.js prefs.js preferences.js providerMetadata.js providerCatalog.js iconUpdateData.js providerIconUpdates.js customIcons.js hub.js hubPreferences.js cli.js config.js stylesheet.css metadata.json schemas assets LICENSE; do
-    cp -a "$source_dir/$app_file" "$stage_dir/"
+files=(extension.js prefs.js core hub prefs shell stylesheet.css metadata.json schemas assets LICENSE)
+for file in "${files[@]}"; do
+    cp -a "$source_dir/$file" "$stage_dir/"
 done
 glib-compile-schemas --strict "$stage_dir/schemas/"
 
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
 cd "$stage_dir"
-zip -qr "$stage_dir/full.zip" \
-    extension.js \
-    prefs.js \
-    preferences.js \
-    providerMetadata.js \
-    providerCatalog.js \
-    iconUpdateData.js \
-    providerIconUpdates.js \
-    customIcons.js \
-    hub.js \
-    hubPreferences.js \
-    cli.js \
-    config.js \
-    stylesheet.css \
-    metadata.json \
-    schemas/ \
-    assets/ \
-    LICENSE \
+zip -qr "$stage_dir/full.zip" "${files[@]}" \
     -x "schemas/.fuse_hidden*" "schemas/gschemas.compiled"
 
 python3 "$source_dir/scripts/prepare-gnome-store.py" --archive "$stage_dir/full.zip" \

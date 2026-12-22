@@ -261,8 +261,8 @@ snapshot fields or outstanding contract changes are needed.
 
 ## Evidence and what is left
 
-`hub.js` owns the source choice, transport, validation and retained readings;
-`hubPreferences.js` is the Source page. Both refresh loops consume them.
+`hub/` owns the source choice, transport, validation and retained readings;
+`prefs/sourcePage.js` is the Source page. Both refresh loops consume them.
 
 | Command | Covers |
 |---|---|

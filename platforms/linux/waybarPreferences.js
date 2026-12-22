@@ -3,7 +3,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {ROOT} from './settings.js';
-import {runAsync} from '../../cli.js';
+import {runAsync} from '../../core/cli.js';
 
 export function applyDesktopAppearance() {
     try {

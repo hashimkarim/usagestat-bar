@@ -1,5 +1,5 @@
 import Gio from 'gi://Gio';
-import {normalizeBackendSnapshot, normalizeCostSummary} from '../cli.js';
+import {normalizeBackendSnapshot, normalizeCostSummary} from '../core/cli.js';
 const fixture = JSON.parse(new TextDecoder().decode(Gio.File.new_for_path('tests/fixtures/hub/snapshot.json').load_contents(null)[1]));
 const now = Date.parse('2026-12-19T00:30:00Z');
 function check(value, name) {

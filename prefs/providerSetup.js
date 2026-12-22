@@ -1,0 +1,128 @@
+import {DEFAULT_HIDDEN_IDS, PROVIDERS, providerBaseId, providerKey} from '../core/config.js';
+import {bundledProviderIds, loadConfig, saveConfig} from '../core/localSetup.js';
+import {runChecked, settingsBinary, usagestatArgv} from './command.js';
+
+const SOURCES = ['auto', 'web', 'cli', 'oauth', 'api', 'local'];
+const PRESET_IDS = new Set(PROVIDERS.map(([id]) => id));
+
+export const isCustom = provider =>
+    provider.custom === true || Boolean(provider.customCommand) || provider.source === 'custom';
+
+const isEnabled = provider => provider.enabled !== false;
+
+/** The local configuration, together with what the installed CLI knows about each provider. */
+export class ProviderSetup {
+    constructor(settings, cancellable) {
+        this._settings = settings;
+        this._cancellable = cancellable;
+        this.config = loadConfig(settingsBinary(settings));
+        this.bundledIds = bundledProviderIds(settingsBinary(settings));
+        /** Provider ID to the plugin's description of itself. */
+        this.manifests = new Map();
+        this.save();
+    }
+
+    get providers() {
+        return this.config.providers;
+    }
+
+    save() {
+        this.providers.sort((a, b) => isEnabled(b) - isEnabled(a));
+        saveConfig(this.config, settingsBinary(this._settings));
+    }
+
+    /** Saves one field of a provider. Leaves the field out when it is empty. */
+    assign(provider, key, value) {
+        if (value)
+            provider[key] = value;
+        else
+            delete provider[key];
+        this.save();
+    }
+
+    assignSetting(provider, key, value) {
+        const settings = {...provider.settings, [key]: value};
+        if (!value)
+            delete settings[key];
+        this.assign(provider, 'settings', Object.keys(settings).length ? settings : null);
+    }
+
+    add(provider) {
+        this.providers.push(provider);
+        this.save();
+    }
+
+    /** Removes a source and the sources in its tab. */
+    remove(key) {
+        this.config.providers = this.providers.filter(provider =>
+            providerKey(provider) !== key && provider.tabParent !== key);
+        this.save();
+    }
+
+    /** Moves a source to the place of another one. Returns the moved source. */
+    move(sourceKey, targetKey) {
+        const [source, target] = [sourceKey, targetKey].map(key =>
+            this.providers.find(provider => providerKey(provider) === key));
+        const canSwap = source && target && source !== target && isEnabled(source) && isEnabled(target)
+            && source.tabParent === target.tabParent;
+        if (!canSwap)
+            return null;
+        const place = this.providers.indexOf(target);
+        this.providers.splice(this.providers.indexOf(source), 1);
+        this.providers.splice(place, 0, source);
+        this.save();
+        return source;
+    }
+
+    childrenOf(provider) {
+        return this.providers.filter(({tabParent}) => tabParent === providerKey(provider));
+    }
+
+    manifestOf(provider) {
+        return this.manifests.get(providerBaseId(provider)) ?? null;
+    }
+
+    /** 'custom', 'bundled' or 'extensions'. */
+    categoryOf(provider) {
+        if (isCustom(provider))
+            return 'custom';
+        const id = providerBaseId(provider);
+        return this.bundledIds.has(id) || PRESET_IDS.has(id) ? 'bundled' : 'extensions';
+    }
+
+    sourcesOf(provider) {
+        const supported = this.manifestOf(provider)?.supportedModes;
+        if (!Array.isArray(supported) || !supported.length)
+            return SOURCES;
+        return SOURCES.filter(source => source === 'auto' || supported.includes(source));
+    }
+
+    /** The source in use, also when the plugin chooses it. */
+    activeSourceOf(provider) {
+        const source = provider.source || 'auto';
+        return source === 'auto' ? this.manifestOf(provider)?.autoMode || 'auto' : source;
+    }
+
+    /** Asks the CLI for its providers and adds the ones that are new. Returns whether it answered. */
+    async load() {
+        let found;
+        try {
+            const {stdout} = await runChecked(usagestatArgv(this._settings, ['list'], {json: true}), this._cancellable);
+            found = JSON.parse(stdout);
+        } catch {
+            // Without a CLI every source stays available; the Behaviour page says what is wrong.
+            return false;
+        }
+        if (!Array.isArray(found) || this._cancellable.is_cancelled())
+            return false;
+        this.manifests = new Map(found.map(manifest => [manifest.id, manifest]));
+        this.bundledIds = bundledProviderIds(settingsBinary(this._settings));
+        const known = new Set(this.providers.map(({id}) => id));
+        const added = [...this.manifests.keys()].filter(id => id && !known.has(id));
+        for (const id of added)
+            this.providers.push({id, enabled: false, ...DEFAULT_HIDDEN_IDS.has(id) ? {hidden: true} : {}});
+        if (added.length)
+            this.save();
+        return true;
+    }
+}

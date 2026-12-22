@@ -42,8 +42,8 @@ export default class BaselineDriver extends Extension {
     }
 
     async _ready() {
-        await this._until(() => this._app()?._indicator && !this._app()._loading &&
-            this._app()._usage?.size === 3, 'three fixture provider instances');
+        await this._until(() => this._app()?._indicator && !this._app()._indicator.store.loading &&
+            this._app()._indicator.store.usage.size === 3, 'three fixture provider instances');
         return this._app();
     }
 
@@ -90,52 +90,54 @@ export default class BaselineDriver extends Extension {
                 results.push({name, status: 'failed', error: `${error.message}\n${error.stack}`});
             }
         };
+        const library = name => `${app.path}/assets/provider-icons/${name}`;
+        const logo = async provider => (await app._indicator.logos.artwork(provider)).path;
         await check('native panel indicator and grouped fixture providers', () => {
             assert(Main.panel.statusArea[UUID] === app._indicator, 'Indicator not registered in the panel');
             assert(app._indicator.mapped, 'Panel indicator is not visible');
-            equal(app._visibleProviders.map(p => p.id), ['codex', 'claude']);
-            equal(app._childProviders('codex').map(p => p.instanceId), ['codex:fixture-work']);
-            equal(app._usage.get('codex').usage.primary.usedPercent, 25);
+            equal(app._indicator.store.tabs.map(p => p.id), ['codex', 'claude']);
+            equal(app._indicator.store.accountsOf('codex').map(p => p.instanceId), ['codex:fixture-work']);
+            equal(app._indicator.store.usage.get('codex').usage.primary.usedPercent, 25);
         });
         await check('default session and explicit automatic meter selection', () => {
-            equal(app._snapshotUsedPercent(app._usage.get('codex'), 'codex'), 25);
-            app._settings.set_string('provider-usage-settings', JSON.stringify({codex: {panelUsageTier: 'auto'}}));
-            equal(app._snapshotUsedPercent(app._usage.get('codex'), 'codex'), 52.5);
-            app._settings.set_string('provider-usage-settings', '{}');
+            equal(app._indicator.display.usedPercent('codex', app._indicator.store.usage.get('codex')), 25);
+            app._indicator.settings.set_string('provider-usage-settings', JSON.stringify({codex: {panelUsageTier: 'auto'}}));
+            equal(app._indicator.display.usedPercent('codex', app._indicator.store.usage.get('codex')), 52.5);
+            app._indicator.settings.set_string('provider-usage-settings', '{}');
         });
         await check('used/remaining modes affect meter meaning and text', () => {
-            app._settings.set_string('display-mode', 'used');
-            equal(app._displayPercent({usedPercent: 25}), 25);
-            equal(app._formatPercent(25), '25% used');
-            app._settings.set_string('display-mode', 'remaining');
-            equal(app._displayPercent({usedPercent: 25}), 75);
-            equal(app._formatPercent(75), '75% left');
-            equal(app._displayPercent({usedPercent: 125}), 0);
+            app._indicator.settings.set_string('display-mode', 'used');
+            equal(app._indicator.display.shownPercent({usedPercent: 25}), 25);
+            equal(app._indicator.display.percentText(25), '25% used');
+            app._indicator.settings.set_string('display-mode', 'remaining');
+            equal(app._indicator.display.shownPercent({usedPercent: 25}), 75);
+            equal(app._indicator.display.percentText(75), '75% left');
+            equal(app._indicator.display.shownPercent({usedPercent: 125}), 0);
         });
         await check('panel window selection and hidden-window fallback', () => {
-            app._settings.set_string('provider-usage-settings', JSON.stringify({codex: {panelUsageTier: 'secondary'}}));
-            equal(app._snapshotUsedPercent(app._usage.get('codex'), 'codex'), 80);
-            app._settings.set_string('provider-usage-settings', JSON.stringify({codex: {
+            app._indicator.settings.set_string('provider-usage-settings', JSON.stringify({codex: {panelUsageTier: 'secondary'}}));
+            equal(app._indicator.display.usedPercent('codex', app._indicator.store.usage.get('codex')), 80);
+            app._indicator.settings.set_string('provider-usage-settings', JSON.stringify({codex: {
                 panelUsageTier: 'secondary', hiddenWindows: ['secondary'],
             }}));
-            equal(app._snapshotUsedPercent(app._usage.get('codex'), 'codex'), 25);
-            app._settings.set_string('provider-usage-settings', '{}');
+            equal(app._indicator.display.usedPercent('codex', app._indicator.store.usage.get('codex')), 25);
+            app._indicator.settings.set_string('provider-usage-settings', '{}');
         });
         await check('threshold boundaries and ascending-only notifications', () => {
-            app._settings.set_string('usage-thresholds', JSON.stringify([
+            app._indicator.settings.set_string('usage-thresholds', JSON.stringify([
                 {id: 'warning', label: 'Warning', percent: 75, color: '#f6d32d', notify: true},
                 {id: 'danger', label: 'Danger', percent: 90, color: '#ff5f57', notify: true},
                 {id: 'limit', label: 'Limit', percent: 100, color: '#ff2d55', notify: true},
             ]));
-            equal(app._thresholdForUsedPercent(74.9), null);
-            equal(app._thresholdForUsedPercent(75).id, 'warning');
-            equal(app._thresholdForUsedPercent(90).id, 'danger');
-            equal(app._thresholdForUsedPercent(100).id, 'limit');
+            equal(app._indicator.display.thresholdFor(74.9), null);
+            equal(app._indicator.display.thresholdFor(75).id, 'warning');
+            equal(app._indicator.display.thresholdFor(90).id, 'danger');
+            equal(app._indicator.display.thresholdFor(100).id, 'limit');
             const notificationCount = () => Main.messageTray.getSources()
                 .flatMap(source => source.notifications).filter(n => n.title === 'AI usage threshold crossed').length;
             const initial = notificationCount();
-            const update = percent => app._maybeNotifyThreshold('codex', {usage: {primary: {usedPercent: percent}}});
-            app._thresholdStates.delete('codex');
+            const update = percent => app._indicator.store.alerts.check('codex', 'Codex', {usage: {primary: {usedPercent: percent}}});
+            app._indicator.store.alerts.reset();
             update(90);
             equal(notificationCount(), initial, 'Initial high usage should not notify');
             update(25);
@@ -147,65 +149,69 @@ export default class BaselineDriver extends Extension {
             update(90);
             equal(notificationCount(), initial + 2, 'A later ascending crossing should notify again');
         });
-        await check('zero and full bar fills use the entire range', () => {
-            equal(app._barFillWidth(0, 100), 0);
-            equal(app._barFillWidth(100, 100), 100);
+        await check('zero and full bar fills use the entire range', async () => {
+            const {fillWidth} = await import(`file://${app.path}/shell/widgets.js`);
+            equal(fillWidth(0, 100), 0);
+            equal(fillWidth(100, 100), 100);
         });
-        await check('logo clips preserve presentation attributes and actual fill geometry', () => {
+        await check('logo clips preserve presentation attributes and actual fill geometry', async () => {
+            const {fillLogo} = await import(`file://${app.path}/shell/logoSvg.js`);
             const source = '<svg viewBox="0 0 20 10" fill="#abcdef"><rect width="20" height="10"/></svg>';
-            const horizontal = app._usageFilledProviderIconSvg(source, 'horizontal', 25);
+            const horizontal = fillLogo(source, 'horizontal', 25);
             assert(horizontal.includes('width="5" height="10"'));
             assert(horizontal.includes('fill="#abcdef"'));
-            assert(app._usageFilledProviderIconSvg(source, 'vertical', 25).includes('y="7.5" width="20" height="2.5"'));
-            assert(app._usageFilledProviderIconSvg(source, 'pie', 25).includes('<path d="M '));
-            assert(app._usageFilledProviderIconSvg(source, 'pie', 0).includes('<rect width="0" height="0"/>'));
+            assert(fillLogo(source, 'vertical', 25).includes('y="7.5" width="20" height="2.5"'));
+            assert(fillLogo(source, 'pie', 25).includes('<path d="M '));
+            assert(fillLogo(source, 'pie', 0).includes('<rect width="0" height="0"/>'));
         });
-        await check('new library icons automatically replace GNOME plugin defaults without overriding custom choices', () => {
-            const settings = app._settings.get_string('provider-usage-settings');
-            const manifests = new Map(app._manifests);
+        await check('new library icons automatically replace GNOME plugin defaults without overriding custom choices', async () => {
+            const settings = app._indicator.settings.get_string('provider-usage-settings');
+            const manifests = new Map(app._indicator.store.manifests);
             const pluginIcon = `${app.path}/assets/provider-icons/codex.svg`;
-            app._manifests.set('typesafe', {name: 'TypeSafe', icon: {path: pluginIcon}});
-            app._manifests.set('fixture-plugin', {name: 'Unknown fixture plugin', icon: {path: pluginIcon}});
+            app._indicator.store.manifests.set('typesafe', {name: 'TypeSafe', icon: {path: pluginIcon}});
+            app._indicator.store.manifests.set('fixture-plugin', {name: 'Unknown fixture plugin', icon: {path: pluginIcon}});
             try {
-                equal(app._providerIconFile({id: 'typesafe'}, 'typesafe'), 'typesafeai.svg');
-                equal(app._providerIconFile({id: 'typesafe', instanceId: 'typesafe:work', displayName: 'Claude'}, 'typesafe'), 'typesafeai.svg');
-                equal(app._providerIconFile({id: 'fixture-plugin'}, 'fixture-plugin'), pluginIcon);
-                app._manifests.get('fixture-plugin').name = 'Command Code';
-                equal(app._providerIconFile({id: 'fixture-plugin'}, 'fixture-plugin'), 'commandcode.svg');
-                app._settings.set_string('provider-usage-settings', JSON.stringify({typesafe: {iconSource: 'openrouter'}}));
-                equal(app._providerIconFile({id: 'typesafe'}, 'typesafe'), 'openrouter.svg');
-                assert(app._providerIconFile({id: 'typesafe', iconPath: pluginIcon}, 'typesafe').includes('/custom-icons/'));
-                app._settings.set_string('provider-usage-settings', settings);
-                equal(app._providerIconFile({id: 'typesafe', iconPath: '/missing/image.svg'}, 'typesafe'), 'typesafeai.svg');
+                equal(await logo({id: 'typesafe'}), library('typesafeai.svg'));
+                equal(await logo({id: 'typesafe', instanceId: 'typesafe:work', displayName: 'Claude'}), library('typesafeai.svg'));
+                equal(await logo({id: 'fixture-plugin'}), pluginIcon);
+                app._indicator.store.manifests.get('fixture-plugin').name = 'Command Code';
+                equal(await logo({id: 'fixture-plugin'}), library('commandcode.svg'));
+                app._indicator.settings.set_string('provider-usage-settings', JSON.stringify({typesafe: {iconSource: 'openrouter'}}));
+                equal(await logo({id: 'typesafe'}), library('openrouter.svg'));
+                assert((await logo({id: 'typesafe', iconPath: pluginIcon})).includes('/custom-icons/'));
+                app._indicator.settings.set_string('provider-usage-settings', settings);
+                equal(await logo({id: 'typesafe', iconPath: '/missing/image.svg'}), library('typesafeai.svg'));
             } finally {
-                app._manifests = manifests;
-                app._settings.set_string('provider-usage-settings', settings);
+                app._indicator.store.manifests = manifests;
+                app._indicator.settings.set_string('provider-usage-settings', settings);
             }
         });
         await check('library and raster overrides preserve built-in provider identity and GNOME logo fills', async () => {
-            const {configPath, loadConfig, saveConfig} = await import(`file://${app.path}/config.js`);
-            const {svgPixels} = await import(`file://${app.path}/customIcons.js`);
+            const {configPath} = await import(`file://${app.path}/core/config.js`);
+            const {loadConfig, saveConfig} = await import(`file://${app.path}/core/localSetup.js`);
+            const {svgViewBox} = await import(`file://${app.path}/shell/logoSvg.js`);
+            const {svgPixels} = await import(`file://${app.path}/core/customIcons.js`);
             const configFile = Gio.File.new_for_path(configPath());
             const originalConfig = configFile.load_contents(null)[1];
             const config = loadConfig();
             const provider = config.providers.find(p => p.id === 'codex' && !p.instanceId);
-            const settings = app._settings.get_string('provider-usage-settings');
-            const oldFill = app._settings.get_string('provider-logo-fill-mode');
+            const settings = app._indicator.settings.get_string('provider-usage-settings');
+            const oldFill = app._indicator.settings.get_string('provider-logo-fill-mode');
             const path = `${GLib.get_tmp_dir()}/usagestat-icon-${GLib.uuid_string_random()}.png`;
             const pixels = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, true, 8, 40, 20);
             pixels.fill(0xff6600ff); pixels.savev(path, 'png', [], []);
             try {
-                app._settings.set_string('provider-usage-settings', JSON.stringify({codex: {iconSource: 'openrouter'}}));
-                equal(app._providerIconFile(provider, 'codex'), 'openrouter.svg');
+                app._indicator.settings.set_string('provider-usage-settings', JSON.stringify({codex: {iconSource: 'openrouter'}}));
+                equal(await logo(provider), library('openrouter.svg'));
                 equal(provider.id, 'codex');
                 provider.iconPath = path;
-                const selected = app._providerIconFile(provider, 'codex');
+                const selected = await logo(provider);
                 assert(selected.includes('/custom-icons/'));
-                const file = Gio.File.new_for_path(selected);
-                equal(app._svgViewBox(file), {width: 128, height: 64});
+                const {svg: custom} = await app._indicator.logos.artwork(provider);
+                equal(svgViewBox(custom), {x: 0, y: 0, width: 128, height: 64});
                 for (const mode of ['vertical', 'horizontal', 'pie']) {
-                    const fill = app._usageFilledProviderIconFile(file, mode, 25);
-                    const svg = new TextDecoder().decode(fill.load_contents(null)[1]);
+                    const {path: filled} = await app._indicator.logos.prepare(provider, {mode, percent: 25});
+                    const svg = new TextDecoder().decode(Gio.File.new_for_path(filled).load_contents(null)[1]);
                     assert(svg.includes('clipPath') && svg.includes('data:image/png;base64,'));
                     const rendered = svgPixels(svg, 128, 64);
                     const bytes = rendered.get_pixels(), channels = rendered.get_n_channels();
@@ -220,14 +226,15 @@ export default class BaselineDriver extends Extension {
                     assert(dim && full, `${mode} must render the image with both dim and filled pixels`);
                 }
                 saveConfig(config);
-                app._settings.set_string('provider-logo-fill-mode', 'horizontal');
-                app._render();
-                equal(app._providers.find(p => p.id === 'codex' && !p.instanceId).iconPath, path);
+                app._indicator.settings.set_string('provider-logo-fill-mode', 'horizontal');
+                app._indicator.update();
+                await this._until(() => app._indicator.store.providers.find(p => p.id === 'codex' && !p.instanceId).iconPath === path,
+                    'the changed configuration');
                 app._indicator.menu.open();
                 await this._screenshot('08-custom-provider-icon');
                 const capture = GdkPixbuf.Pixbuf.new_from_file(`${GLib.getenv('USAGESTAT_TEST_OUTPUT_DIR')}/08-custom-provider-icon.png`);
                 const data = capture.get_pixels(), stride = capture.get_rowstride(), channels = capture.get_n_channels();
-                const [x, y] = app._switcher.get_transformed_position(), [w, h] = app._switcher.get_transformed_size();
+                const [x, y] = app._indicator.popup.tabs.get_transformed_position(), [w, h] = app._indicator.popup.tabs.get_transformed_size();
                 const scale = capture.get_width() / global.stage.width;
                 let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
                 for (let py = Math.max(0, Math.floor(y * scale)); py < Math.min(capture.height, (y + h) * scale); py++) {
@@ -242,77 +249,76 @@ export default class BaselineDriver extends Extension {
                 assert(Number.isFinite(left) && Math.abs((right - left + 1) / (bottom - top + 1) - 2) < 0.1,
                     'Visible custom image must preserve its 2:1 aspect ratio');
                 provider.iconPath = '/missing/custom-icon.png';
-                equal(app._providerIconFile(provider, 'codex'), 'openrouter.svg');
+                equal(await logo(provider), library('openrouter.svg'));
             } finally {
                 configFile.replace_contents(originalConfig, null, false, Gio.FileCreateFlags.PRIVATE, null);
-                app._settings.set_string('provider-usage-settings', settings);
-                app._settings.set_string('provider-logo-fill-mode', oldFill);
+                app._indicator.settings.set_string('provider-usage-settings', settings);
+                app._indicator.settings.set_string('provider-logo-fill-mode', oldFill);
                 Gio.File.new_for_path(path).delete(null);
-                app._render();
+                app._indicator.update();
             }
         });
         await check('detail popup renders usage, accounts and costs', async () => {
-            app._activeId = 'codex';
-            app._render();
+            app._indicator.store.activate('codex');
             app._indicator.menu.open();
-            assert(app._content.get_n_children() > 0);
-            assert(app._usage.get('codex').usage.costSummary.lines.length === 3);
+            assert(app._indicator.popup.content.get_n_children() > 0);
+            assert(app._indicator.store.usage.get('codex').usage.costSummary.lines.length === 3);
             await this._screenshot('01-provider-details');
         });
         await check('multiple panel providers and logo-fill modes render', async () => {
-            app._settings.set_int('panel-bar-count', 2);
-            app._settings.set_int('panel-usage-bar-count', 2);
-            app._settings.set_string('panel-components', 'logo,bar,percent,text');
-            app._settings.set_string('provider-logo-fill-mode', 'pie');
-            app._settings.set_string('display-mode', 'used');
-            app._render();
+            app._indicator.settings.set_int('panel-bar-count', 2);
+            app._indicator.settings.set_int('panel-usage-bar-count', 2);
+            app._indicator.settings.set_string('panel-components', 'logo,bar,percent,text');
+            app._indicator.settings.set_string('provider-logo-fill-mode', 'pie');
+            app._indicator.settings.set_string('display-mode', 'used');
+            app._indicator.update();
             await this._screenshot('02-multiple-providers-used');
-            app._settings.set_string('provider-logo-fill-mode', 'vertical');
-            app._settings.set_string('display-mode', 'remaining');
-            app._render();
+            app._indicator.settings.set_string('provider-logo-fill-mode', 'vertical');
+            app._indicator.settings.set_string('display-mode', 'remaining');
+            app._indicator.update();
             await this._screenshot('03-multiple-providers-remaining');
         });
         await check('backend failure is visible and a later refresh recovers', async () => {
             writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'failure'});
-            await app._refresh();
-            assert(app._errors.get('codex').includes('Fixture backend failed'));
+            await app._indicator.refresh();
+            assert(app._indicator.store.errors.get('codex').includes('Fixture backend failed'));
             await this._screenshot('04-backend-error');
             writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'normal'});
-            await app._refresh();
-            equal(app._errors.size, 0);
-            equal(app._usage.get('codex').usage.primary.usedPercent, 25);
+            await app._indicator.refresh();
+            equal(app._indicator.store.errors.size, 0);
+            equal(app._indicator.store.usage.get('codex').usage.primary.usedPercent, 25);
         });
         await check('TypeSafe billing and protection errors render without false quota meters', async () => {
             const labels = actor => [actor.text || '', ...(actor.get_children?.() || []).flatMap(labels)];
             const actors = actor => [actor, ...(actor.get_children?.() || []).flatMap(actors)];
             try {
                 writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'typesafe-billing'});
-                await app._refresh();
+                await app._indicator.refresh();
                 for (const mode of ['used', 'remaining']) {
-                    app._settings.set_string('display-mode', mode);
-                    app._render();
-                    equal(app._snapshotPercent(app._usage.get('codex'), 'codex'), null);
-                    equal(app._snapshotUsedPercent(app._usage.get('codex'), 'codex'), null);
-                    const panel = labels(app._panelBox);
+                    app._indicator.settings.set_string('display-mode', mode);
+                    app._indicator.update();
+                    equal(app._indicator.display.mainWindow('codex', app._indicator.store.usage.get('codex')), null);
+                    equal(app._indicator.display.usedPercent('codex', app._indicator.store.usage.get('codex')), null);
+                    const panel = labels(app._indicator.panelView);
                     assert(panel.includes('—'), 'Unknown quota must be explicit');
                     assert(panel.every(text => !text.includes('%')), 'Billing must not become a percentage');
-                    assert(actors(app._panelBox).every(actor => !actor.has_style_class_name?.('usagestat-panel-meter')));
+                    assert(actors(app._indicator.panelView).every(actor => !actor.has_style_class_name?.('usagestat-panel-meter')));
                 }
-                assert(labels(app._content).some(text => text.includes('Balance: USD 4.98')), 'Billing balance missing from popup');
-                equal(app._thresholdForUsedPercent(null), null);
-                app._settings.set_string('panel-components', 'bar');
-                app._render();
-                assert(labels(app._panelBox).includes('—'), 'Bar-only presentation must not disappear');
+                assert(labels(app._indicator.popup.content).some(text => text.includes('Balance: USD 4.98')), 'Billing balance missing from popup');
+                equal(app._indicator.display.thresholdFor(null), null);
+                app._indicator.settings.set_string('panel-components', 'bar');
+                app._indicator.update();
+                assert(labels(app._indicator.panelView).includes('—'), 'Bar-only presentation must not disappear');
                 await this._screenshot('06-typesafe-billing');
                 writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'typesafe-blocked'});
-                await app._refresh();
-                assert(labels(app._content).some(text => text.includes('Cloudflare')), 'Blocked request must show its reason');
+                await app._indicator.refresh();
+                assert(labels(app._indicator.popup.content).some(text => text.includes('Cloudflare')), 'Blocked request must show its reason');
                 await this._screenshot('07-typesafe-blocked');
             } finally {
-                app._settings.set_string('display-mode', 'remaining');
-                app._settings.set_string('panel-components', 'logo,bar,percent,text');
+                app._indicator.settings.set_string('display-mode', 'remaining');
+                app._indicator.settings.set_string('panel-components', 'logo,bar,percent,text');
                 writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'normal'});
-                await app._refresh();
+                await app._indicator.refresh();
             }
         });
         await check('preferences window opens on the isolated desktop', async () => {
@@ -333,8 +339,8 @@ export default class BaselineDriver extends Extension {
             await this._until(() => !this._app()?._indicator, 'extension disabled');
             Main.extensionManager.enableExtension(UUID);
             app = await this._ready();
-            equal(app._settings.get_int('panel-bar-count'), 2);
-            equal(app._settings.get_string('display-mode'), 'remaining');
+            equal(app._indicator.settings.get_int('panel-bar-count'), 2);
+            equal(app._indicator.settings.get_string('display-mode'), 'remaining');
             assert(Main.panel.statusArea[UUID] === app._indicator);
         });
         this._finish(results);

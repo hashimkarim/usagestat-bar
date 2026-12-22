@@ -2,13 +2,13 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
 import GdkPixbuf from 'gi://GdkPixbuf';
-import {fetchProviderUsage, normalizeBackendSnapshot} from '../../cli.js';
+import {fetchProviderUsage, normalizeBackendSnapshot} from '../../core/cli.js';
 import {assert, equal} from '../assert.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
 import {Model, selectedUsage, panelProviders, thresholds, thresholdAt, windows, resetText, safeUrl} from '../../platforms/linux/model.js';
 import {escapeXml, escapePolybar, panelSvg, verticalPanelSvg, panelText, waybarOutput, logoSvg, traySvg, svgPixels, renderFiles} from '../../platforms/linux/render.js';
-import {resolveProviderIcon, providerIcons, selectedProviderIcon, providerIconChoices} from '../../providerMetadata.js';
-import {customIconFile} from '../../customIcons.js';
+import {resolveProviderIcon, providerIcons, selectedProviderIcon, providerIconChoices} from '../../core/providerMetadata.js';
+import {customIconFile} from '../../core/customIconFiles.js';
 import {providerGlyph} from '../../platforms/polybar/icons.js';
 
 const tests = [];

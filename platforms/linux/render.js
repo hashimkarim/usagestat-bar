@@ -4,9 +4,11 @@ import Pango from 'gi://Pango';
 import PangoCairo from 'gi://PangoCairo';
 import {ROOT, writePrivate} from './settings.js';
 import {clamp, safeColor} from './model.js';
-import {resolveProviderIcon, providerIconPath} from '../../providerMetadata.js';
-import {customIconSvg, svgPixels} from '../../customIcons.js';
-export {svgPixels} from '../../customIcons.js';
+import {resolveProviderIcon, providerIconPath} from '../../core/providerMetadata.js';
+import '../../core/bundledIcons.js';
+import {svgPixels} from '../../core/customIcons.js';
+import {customIconSvg} from '../../core/customIconFiles.js';
+export {svgPixels} from '../../core/customIcons.js';
 import {providerGlyph} from '../polybar/icons.js';
 
 export const escapeXml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')

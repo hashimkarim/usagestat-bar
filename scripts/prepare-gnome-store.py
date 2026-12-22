@@ -8,7 +8,7 @@ import stat
 import zipfile
 
 PREFIX = 'assets/provider-icons/'
-METADATA = {'manifest.js', 'manifest.json', 'package.json', 'source.json',
+METADATA = {'manifest.json', 'package.json', 'source.json',
             'provenance.json', 'LICENSE', 'NOTICE'}
 
 
@@ -37,8 +37,8 @@ def prepare(source, output, expected):
                 for style in ['monochrome', 'color']:
                     if style in artwork and PREFIX + artwork[style] not in files:
                         raise ValueError('Missing runtime icon artwork')
-        for name in ['extension.js', 'prefs.js', 'providerCatalog.js', 'providerIconUpdates.js',
-                     PREFIX + 'manifest.js', PREFIX + 'LICENSE', PREFIX + 'NOTICE']:
+        for name in ['extension.js', 'prefs.js', 'core/providerCatalog.js', 'core/providerIconUpdates.js',
+                     PREFIX + 'LICENSE', PREFIX + 'NOTICE']:
             if name not in files:
                 raise ValueError(f'Missing runtime file: {name}')
         output.parent.mkdir(parents=True, exist_ok=True)

@@ -337,8 +337,10 @@ They do not overwrite each other's panel settings.
 
 | Code | Responsibility |
 | --- | --- |
-| `cli.js`, `config.js` | Backend process handling, normalization, provider config |
-| `preferences.js`, `providerMetadata.js`, `assets/` | Shared settings pages and presentation defaults |
+| `core/` | Backend process handling, normalization, provider config, icon catalog |
+| `hub/` | Pairing with a hub and reading it |
+| `prefs/`, `assets/` | Shared settings pages and presentation defaults |
+| `extension.js`, `shell/` | GNOME Shell indicator; must never block or load GTK |
 | `prefs.js` | GNOME preferences host |
 | `platforms/linux/` | GJS service, GTK details UI, tray, rendering, installer |
 | `platforms/plasma/`, `platforms/cinnamon/`, `platforms/mate/`, `platforms/xfce/` | Native panel adapters |

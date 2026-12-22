@@ -1,7 +1,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {ROOT} from '../linux/settings.js';
-import {resolveProviderIcon, providerIconPath} from '../../providerMetadata.js';
+import '../../core/bundledIcons.js';
+import {resolveProviderIcon, providerIconPath} from '../../core/providerMetadata.js';
 
 const file = Gio.File.new_for_path(`${ROOT}/platforms/polybar/glyphs.json`);
 const glyphs = JSON.parse(new TextDecoder().decode(file.load_contents(null)[1]));

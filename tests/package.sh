@@ -20,7 +20,7 @@ from pathlib import Path
 import sys
 import zipfile
 archive, target = sys.argv[1:]
-expected = {'extension.js', 'prefs.js', 'preferences.js', 'providerMetadata.js', 'providerCatalog.js', 'iconUpdateData.js', 'providerIconUpdates.js', 'customIcons.js', 'hub.js', 'hubPreferences.js', 'cli.js', 'config.js', 'stylesheet.css',
+expected = {'extension.js', 'prefs.js', 'core', 'hub', 'prefs', 'shell', 'stylesheet.css',
             'metadata.json', 'schemas', 'assets', 'LICENSE'}
 with zipfile.ZipFile(archive) as package:
     paths = package.namelist()
@@ -29,7 +29,7 @@ with zipfile.ZipFile(archive) as package:
     assert json.loads(package.read('metadata.json'))['uuid'] == 'usagestat-bar@hashimkarim'
     prefix = 'assets/provider-icons/'
     assert not any(name.startswith(prefix + folder) for name in paths for folder in ['react/', 'sources/', 'scripts/'])
-    assert prefix + 'svg-data.js' not in paths
+    assert not any(name.startswith(prefix) and name.endswith('.js') for name in paths)
     assert prefix + 'LICENSE' in paths and prefix + 'NOTICE' in paths
     catalog = json.loads(package.read(prefix + 'manifest.json'))
     for icon in catalog['icons'].values():

@@ -4,80 +4,36 @@ import {providerBaseId} from './config.js';
 
 const COMMAND_TIMEOUT_SECONDS = 90;
 
-export function findAiUsage(override = '') {
-    if (override)
-        return GLib.file_test(override, GLib.FileTest.IS_EXECUTABLE) ? override : null;
+const commonPaths = () => [
+    GLib.getenv('USAGESTAT_CLI'),
+    `${GLib.get_home_dir()}/.local/bin/usagestat`,
+    '/home/linuxbrew/.linuxbrew/bin/usagestat',
+    `${GLib.get_home_dir()}/.linuxbrew/bin/usagestat`,
+    '/opt/homebrew/bin/usagestat',
+    '/usr/local/bin/usagestat',
+    '/usr/bin/usagestat',
+].filter(Boolean);
 
-    const paths = [
-        GLib.getenv('USAGESTAT_CLI'),
-        `${GLib.get_home_dir()}/.local/bin/usagestat`,
-        '/home/linuxbrew/.linuxbrew/bin/usagestat',
-        `${GLib.get_home_dir()}/.linuxbrew/bin/usagestat`,
-        '/opt/homebrew/bin/usagestat',
-        '/usr/local/bin/usagestat',
-        '/usr/bin/usagestat',
-    ].filter(Boolean);
+const isExecutable = path => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE);
 
-    for (const path of paths) {
-        if (GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE))
-            return path;
-    }
+// A desktop session may not have the PATH a login shell sets up.
+export const LOGIN_SHELL_LOOKUP = ['bash', '-lc', 'command -v usagestat'];
 
-    try {
-        const proc = Gio.Subprocess.new(
-            ['bash', '-lc', 'command -v usagestat'],
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
-        );
-        const [, stdout] = proc.communicate_utf8(null, null);
-        const found = stdout.trim();
-        if (found)
-            return found;
-    } catch {
-        // Ignore PATH probe failures.
-    }
-
-    return null;
+/** The CLI at the chosen path, or in a common install location. */
+export function installedUsagestat(override = '') {
+    return (override ? [override] : commonPaths()).find(isExecutable) || null;
 }
 
-// Read the installed bundle instead of treating the desktop's preset IDs as
-// the complete CLI catalog. This also picks up new plugins after CLI upgrades.
-export function bundledProviderIds(binary) {
-    const ids = new Set();
-    if (!binary) return ids;
-    let executable = GLib.canonicalize_filename(binary, null);
-    const seen = new Set();
-    while (!seen.has(executable)) {
-        seen.add(executable);
-        try {
-            executable = GLib.canonicalize_filename(GLib.file_read_link(executable), GLib.path_get_dirname(executable));
-        } catch { break; }
+export async function locateUsagestat(override = '', cancellable = null) {
+    const installed = installedUsagestat(override);
+    if (installed || override)
+        return installed;
+    try {
+        const {stdout} = await runAsync(LOGIN_SHELL_LOOKUP, cancellable);
+        return stdout.trim() || null;
+    } catch {
+        return null;
     }
-    const bin = GLib.path_get_dirname(executable);
-    const profile = GLib.path_get_basename(executable).includes('usagestat-dev') ? 'usagestat-dev' : 'usagestat';
-    const directories = [GLib.build_filenamev([bin, 'plugins'])];
-    if (GLib.path_get_basename(bin) === 'bin') {
-        const prefix = GLib.path_get_dirname(bin);
-        directories.push(...['share', 'lib'].map(dir => GLib.build_filenamev([prefix, dir, profile, 'plugins'])),
-            GLib.build_filenamev([prefix, 'plugins']));
-    }
-    if (GLib.path_get_basename(bin) === 'MacOS')
-        directories.push(GLib.build_filenamev([GLib.path_get_dirname(bin), 'Resources', 'plugins']));
-    for (const path of directories) {
-        let children;
-        try {
-            const directory = Gio.File.new_for_path(path);
-            children = directory.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
-            for (let child; (child = children.next_file(null));) {
-                try {
-                    const file = directory.get_child(child.get_name()).get_child('plugin.json');
-                    const manifest = JSON.parse(new TextDecoder().decode(file.load_contents(null)[1]));
-                    if (typeof manifest.id === 'string') ids.add(manifest.id);
-                } catch { /* Non-plugin entries and unreadable manifests are not catalog entries. */ }
-            }
-        } catch { /* This installation layout is absent or unreadable. */ }
-        finally { children?.close(null); }
-    }
-    return ids;
 }
 
 export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS * 1000) {
@@ -129,7 +85,7 @@ export async function fetchProviderUsage(provider, cancellable, {cliPath = '', p
     if (provider?.customCommand || provider?.custom === true || provider?.source === 'custom')
         return fetchCustomCommandUsage(provider, cancellable);
 
-    const binary = findAiUsage(cliPath);
+    const binary = await locateUsagestat(cliPath, cancellable);
     if (!binary)
         throw new Error('usagestat CLI was not found on PATH or in common install locations.');
 
@@ -172,7 +128,7 @@ export async function fetchProviderUsage(provider, cancellable, {cliPath = '', p
 
 export async function fetchProviderManifests(cancellable, {cliPath = '', pluginDir = '', configFile = ''} = {}) {
     pluginDir = pluginDir.trim();
-    const binary = findAiUsage(cliPath);
+    const binary = await locateUsagestat(cliPath, cancellable);
     if (!binary)
         throw new Error('usagestat CLI was not found on PATH or in common install locations.');
 

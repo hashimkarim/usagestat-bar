@@ -1,10 +1,14 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {fetchProviderUsage, fetchProviderManifests, findAiUsage, normalizeBackendSnapshot} from '../../cli.js';
-import {configPath, loadConfig, enabledProviders, providerKey, providerDisplayName} from '../../config.js';
-import {HubSource, hubNotes, hubProvider, httpsUrl, selectedSource} from '../../hub.js';
+import {fetchProviderUsage, fetchProviderManifests, normalizeBackendSnapshot} from '../../core/cli.js';
+import {findAiUsage, loadConfig} from '../../core/localSetup.js';
+import {configPath, enabledProviders, providerKey, providerDisplayName} from '../../core/config.js';
+import {HubSource} from '../../hub/source.js';
+import {hubProvider, selectedSource} from '../../hub/store.js';
+import {hubNotes} from '../../hub/readings.js';
+import {httpsUrl} from '../../hub/address.js';
 import {jsonSetting} from './settings.js';
-import {PROVIDER_DASHBOARD_URLS, selectedProviderIcon} from '../../providerMetadata.js';
+import {PROVIDER_DASHBOARD_URLS, selectedProviderIcon} from '../../core/providerMetadata.js';
 
 const TIERS = ['primary', 'secondary', 'tertiary', 'quaternary'];
 export const clamp = value => Math.max(0, Math.min(100, Number(value) || 0));

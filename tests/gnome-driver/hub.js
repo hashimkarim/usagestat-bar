@@ -32,30 +32,29 @@ export async function runHub(driver) {
     await pause(700);
     const hub = startHub();
     hub.code = pairing().content.secret;
-    const popup = () => labels(app._content);
+    const popup = () => labels(app._indicator.popup.content);
     const says = text => assert(popup().some(line => line.includes(text)), `Popup lacks “${text}”: ${popup().join(' | ')}`);
 
     await check('a clean install asks for a source', async () => {
         app._indicator.menu.open();
         says('Choose a usage source');
-        assert(app._panelBox.get_children().some(child => child.icon_name), 'The panel shows nothing to click');
+        assert(app._indicator.panelView.get_children().some(child => child.icon_name), 'The panel shows nothing to click');
         await driver._screenshot('hub-01-setup');
     });
     await check('the hub fills the popup with its entries', async () => {
         GLib.mkdir_with_parents(`${config}/usagestat-bar`, 0o700);
-        app._settings.set_string('usage-source', 'hub');
-        app._settings.set_boolean('source-selected', true);
+        app._indicator.settings.set_string('usage-source', 'hub');
+        app._indicator.settings.set_boolean('source-selected', true);
         GLib.file_set_contents(`${config}/usagestat-bar/hubs`, JSON.stringify({hubs: [connection(hub, TOKEN)]}));
-        await driver._until(() => app._visibleProviders.length === 5, 'five entries');
-        equal(app._activeId, 'claude:a-8cee26579afd');
-        equal(app._visibleProviders.map(p => app._snapshotUsedPercent(app._usage.get(p.instanceId), p.instanceId)).slice(0, 2), [42, 8]);
+        await driver._until(() => app._indicator.store.tabs.length === 5, 'five entries');
+        equal(app._indicator.store.activeId, 'claude:a-8cee26579afd');
+        equal(app._indicator.store.tabs.map(p => app._indicator.display.usedPercent(p.instanceId, app._indicator.store.usage.get(p.instanceId))).slice(0, 2), [42, 8]);
         says('From desktop, agent-1');
-        app._settings.set_int('panel-bar-count', 3);
+        app._indicator.settings.set_int('panel-bar-count', 3);
         await driver._screenshot('hub-02-reading');
     });
     const show = async (id, name) => {
-        app._activeId = app._visibleProviders.find(p => p.id === id).instanceId;
-        app._render();
+        app._indicator.store.activate(app._indicator.store.tabs.find(p => p.id === id).instanceId);
         await driver._screenshot(name);
     };
     await check('uncertain costs, old readings and missing logins are explained', async () => {
@@ -70,44 +69,44 @@ export async function runHub(driver) {
         assert(!popup().includes('Open Setup'), 'Local setup was offered');
     });
     await check('failures keep the numbers', async () => {
-        app._activeId = app._visibleProviders[0].instanceId;
+        app._indicator.store.activate(app._indicator.store.tabs[0].instanceId);
         hub.status = 503;
-        await app._refresh();
+        await app._indicator.refresh();
         says('Hub unreachable. Last connected'); says('58% left');
         await driver._screenshot('hub-06-unreachable');
         hub.status = 401;
-        await app._refresh();
+        await app._indicator.refresh();
         says('The hub removed this computer');
         await driver._screenshot('hub-07-token-rejected');
         hub.status = 200;
-        await app._refresh();
+        await app._indicator.refresh();
         assert(!popup().some(line => line.includes('removed')), 'The warning stayed');
     });
     await check('a threshold crossing notifies once', async () => {
-        app._settings.set_string('usage-thresholds', JSON.stringify([{id: 'high', label: 'High', percent: 75, color: '#ff5f57', notify: true}]));
+        app._indicator.settings.set_string('usage-thresholds', JSON.stringify([{id: 'high', label: 'High', percent: 75, color: '#ff5f57', notify: true}]));
         const count = () => Main.messageTray.getSources().flatMap(source => source.notifications).filter(n => n.title === 'AI usage threshold crossed').length;
         const metric = hub.body.providers[0].snapshot.metrics[0];
         metric.used = 80;
-        await app._refresh(); await app._refresh();
+        await app._indicator.refresh(); await app._indicator.refresh();
         equal(count(), 1);
         // Neither the first reading after a source switch nor an old one alerts.
-        app._settings.set_boolean('source-selected', false);
-        app._settings.set_string('usage-source', 'local');
-        equal(app._source, 'setup');
-        app._settings.set_string('usage-source', 'hub');
-        app._settings.set_boolean('source-selected', true);
-        await driver._until(() => app._visibleProviders.length === 5, 'entries after the switch');
-        await app._refresh();
+        app._indicator.settings.set_boolean('source-selected', false);
+        app._indicator.settings.set_string('usage-source', 'local');
+        equal(app._indicator.store.source, 'setup');
+        app._indicator.settings.set_string('usage-source', 'hub');
+        app._indicator.settings.set_boolean('source-selected', true);
+        await driver._until(() => app._indicator.store.tabs.length === 5, 'entries after the switch');
+        await app._indicator.refresh();
         equal(count(), 1);
         metric.used = 42;
-        await app._refresh();
+        await app._indicator.refresh();
         metric.used = 80; hub.body.providers[0].stale = true;
-        await app._refresh();
+        await app._indicator.refresh();
         equal(count(), 1);
         hub.body.providers[0].stale = false;
         metric.used = 42;
-        await app._refresh();
-        app._settings.reset('usage-thresholds');
+        await app._indicator.refresh();
+        app._indicator.settings.reset('usage-thresholds');
     });
     for (const [scheme, theme] of [['default', 'light'], ['prefer-dark', 'dark']]) {
         await check(`extension preferences open in ${theme}`, async () => {

@@ -10,11 +10,13 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNTIME = ['main.js', 'client.js', 'model.js', 'render.js', 'protocol.js', 'settings.js', 'tray.js', 'trayPreferences.js', 'shortcuts.js', 'desktop.js', 'cosmic.js', 'panelWindow.js', 'x11Panel.py', 'waybarPreferences.js', 'waybar_config.py', 'ui.js', 'usagestat-bar', 'install.py']
+SHARED = ['core', 'hub', 'prefs']
+RUNTIME = ['main.js', 'client.js', 'model.js', 'render.js', 'protocol.js', 'settings.js', 'tray.js', 'trayPreferences.js', 'shortcuts.js', 'desktop.js', 'iconFont.js', 'cosmic.js', 'panelWindow.js', 'x11Panel.py', 'waybarPreferences.js', 'waybar_config.py', 'ui.js', 'usagestat-bar', 'install.py']
 
 def stage(target):
-    for name in ['hub.js', 'hubPreferences.js', 'cli.js', 'config.js', 'preferences.js', 'providerMetadata.js', 'providerCatalog.js', 'iconUpdateData.js', 'providerIconUpdates.js', 'customIcons.js', 'LICENSE']:
-        shutil.copy2(ROOT / name, target / name)
+    shutil.copy2(ROOT / 'LICENSE', target / 'LICENSE')
+    for name in SHARED:
+        shutil.copytree(ROOT / name, target / name)
     shutil.copytree(ROOT / 'assets', target / 'assets', ignore=shutil.ignore_patterns('.fuse_hidden*'))
     runtime = target / 'platforms/linux'
     runtime.mkdir(parents=True)

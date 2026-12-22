@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import {ROOT} from './settings.js';
+import {Page} from '../../prefs/page.js';
 import {desktopName} from './desktop.js';
 
 const actions = [
@@ -26,9 +27,9 @@ const examples = format => actions.map(([action, description, key]) => {
 }).join('\n\n');
 
 export const ShortcutsPage = GObject.registerClass(
-class ShortcutsPage extends Adw.PreferencesPage {
-    _init() {
-        super._init({name: 'shortcuts', title: 'Shortcuts', icon_name: 'input-keyboard-symbolic'});
+class ShortcutsPage extends Page {
+    constructor() {
+        super({name: 'shortcuts', title: 'Shortcuts', icon_name: 'input-keyboard-symbolic'});
         const names = desktopName();
         const keyboard = [
             [['cinnamon', 'x-cinnamon'], ['cinnamon-settings', 'keyboard']],
@@ -79,10 +80,6 @@ class ShortcutsPage extends Adw.PreferencesPage {
 
     attempt(callback) {
         try { callback(); }
-        catch (error) {
-            const dialog = new Adw.MessageDialog({transient_for: this.get_root(),
-                heading: 'Could not open keyboard settings', body: error.message});
-            dialog.add_response('ok', 'OK'); dialog.present();
-        }
+        catch (error) { this.showError('Could not open keyboard settings', error); }
     }
 });

@@ -30,7 +30,7 @@ def stage(source, dest, components, libdir, version):
 
     runtime = '/usr/share/usagestat-bar'
     if 'runtime' in components:
-        for name in ('hub.js', 'hubPreferences.js', 'cli.js', 'config.js', 'preferences.js', 'providerMetadata.js', 'providerCatalog.js', 'iconUpdateData.js', 'providerIconUpdates.js', 'customIcons.js', 'assets'):
+        for name in ('core', 'hub', 'prefs', 'assets'):
             copy(name, f'{runtime}/{name}')
         copy('LICENSE', '/usr/share/licenses/usagestat-bar/LICENSE')
         copy('platforms/linux', f'{runtime}/platforms/linux')

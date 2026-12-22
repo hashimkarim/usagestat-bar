@@ -1,7 +1,9 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {ProviderIconUpdater} from '../providerIconUpdates.js';
-import {resolveProviderIcon, providerIconVersion, bundledProviderIconVersion, activateProviderCatalog} from '../providerMetadata.js';
+import '../core/bundledIcons.js';
+import {installIconFont} from '../platforms/linux/iconFont.js';
+import {ProviderIconUpdater} from '../core/providerIconUpdates.js';
+import {resolveProviderIcon, providerIconVersion, bundledProviderIconVersion, activateProviderCatalog} from '../core/providerMetadata.js';
 import {assert, equal} from './assert.js';
 
 const root = ARGV[0], archive = Gio.File.new_for_path(`${root}/release.tgz`).load_contents(null)[1];
@@ -15,17 +17,20 @@ const fetch = async url => {
         name: `agenticdriver-provider-icons-${version}.tgz`, digest: `sha256:${digest}`,
         browser_download_url: `https://github.com/agenticdriver/provider-icons/releases/download/v${version}/agenticdriver-provider-icons-${version}.tgz`}]}));
 };
-const updater = new ProviderIconUpdater({root: `${root}/cache`, automatic: false, fetch, clock: () => timestamp});
-updater.start();
-let releaseFetch;
+const updater = new ProviderIconUpdater({root: `${root}/cache`, automatic: false, fetch, clock: () => timestamp,
+    onActivate: installIconFont});
+await updater.start();
+let releaseFetch, leaseHeld;
 const ready = new Promise(resolve => { releaseFetch = resolve; });
+const fetching = new Promise(resolve => { leaseHeld = resolve; });
 const originalFetch = updater.fetch;
-updater.fetch = async (...args) => { await ready; return originalFetch(...args); };
+updater.fetch = async (...args) => { leaseHeld(); await ready; return originalFetch(...args); };
 const inFlight = updater.update();
 assert(updater.update() === inFlight, 'Concurrent callers must share the operation');
+await fetching;
 const competitor = new ProviderIconUpdater({root: `${root}/cache`, automatic: false,
     fetch: async () => { throw new Error('A competing window must not download'); }, clock: () => timestamp});
-competitor.start();
+await competitor.start();
 await competitor.update();
 assert(competitor.status.message.includes('Another window'));
 competitor.stop();
@@ -62,11 +67,11 @@ equal(providerIconVersion, '999.0.0', 'Malformed SVG must not replace the last w
 updater.stop();
 activateProviderCatalog();
 const restarted = new ProviderIconUpdater({root: `${root}/cache`, automatic: false, fetch, clock: () => timestamp});
-restarted.start();
+await restarted.start();
 equal(providerIconVersion, '999.0.0', 'Cached generation must load without a download');
 const manifest = Gio.File.new_for_path(`${root}/cache/999.0.0-${hash}/manifest.json`);
 manifest.replace_contents(new TextEncoder().encode('{}'), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
-restarted.reload();
+await restarted.reload();
 equal(providerIconVersion, bundledProviderIconVersion, 'Corrupt cache must restore bundled icons');
 restarted.stop();
 Gio.File.new_for_path(`${root}/cache/999.0.0-${hash}/fonts/UsageStatProviderIcons.ttf`).delete(null);
@@ -75,7 +80,7 @@ assert(Gio.File.new_for_path(`${GLib.get_user_data_dir()}/fonts/UsageStatProvide
 const blockedPath = `${root}/not-a-directory`;
 Gio.File.new_for_path(blockedPath).replace_contents(new Uint8Array([1]), null, false, Gio.FileCreateFlags.NONE, null);
 const blocked = new ProviderIconUpdater({root: blockedPath, automatic: false, fetch});
-blocked.start();
+await blocked.start();
 await blocked.update();
 assert(blocked.status.error, 'Cache failures must be reported without stopping the host');
 blocked.stop();

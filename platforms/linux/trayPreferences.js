@@ -3,15 +3,15 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
-import {mergeKeys} from '../../hub.js';
+import {mergeKeys} from '../../hub/store.js';
+import {Page} from '../../prefs/page.js';
 import {safeColor, panelPins} from './model.js';
 
 export const TrayPage = GObject.registerClass(
-class TrayPage extends Adw.PreferencesPage {
-    _init(settings, providers) {
-        super._init({name: 'tray', title: 'Tray', icon_name: 'view-grid-symbolic'});
+class TrayPage extends Page {
+    constructor(settings, providers) {
+        super({name: 'tray', title: 'Tray', icon_name: 'view-grid-symbolic'});
         this.settings = settings;
-        this._externalSignals = [];
         this.providerRows = [];
         this.pinRows = [];
 
@@ -83,7 +83,7 @@ class TrayPage extends Adw.PreferencesPage {
         appearance.add(this.colorRow);
         this.add(appearance);
 
-        this._externalSignals.push([settings, settings.connect('changed', () => this.syncSettings())]);
+        this.listen(settings, 'changed', () => this.syncSettings());
         this.updateProviders(providers);
         this.syncSettings();
     }
@@ -96,14 +96,14 @@ class TrayPage extends Adw.PreferencesPage {
             const value = values[row.selected];
             if (value && this.settings.get_string(key) !== value) this.settings.set_string(key, value);
         });
-        this._externalSignals.push([this.settings, this.settings.connect(`changed::${key}`, () => {
+        this.listen(this.settings, `changed::${key}`, () => {
             row.selected = Math.max(0, values.indexOf(this.settings.get_string(key)));
-        })]);
+        });
         return row;
     }
 
     updateProviders(providers) {
-        if (this._closed) return;
+        if (this.closed) return;
         const visible = providers.filter(provider => !provider.parent);
         this.visibleProviders = visible;
         const signature = JSON.stringify(visible.map(provider => [provider.key, provider.name]));
@@ -149,7 +149,7 @@ class TrayPage extends Adw.PreferencesPage {
     }
 
     syncSettings() {
-        if (this._closed) return;
+        if (this.closed) return;
         const mode = this.settings.get_string('provider-mode');
         const style = this.settings.get_string('icon-style');
         this.providersGroup.visible = mode === 'custom';

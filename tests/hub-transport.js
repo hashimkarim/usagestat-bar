@@ -1,7 +1,10 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {hubAddress, fetchHub, hubEntries, cacheHubEntries, saveHub, loadHub, forgetHub, hubState,
-    parsePairingCode, pairingAttempt, pairHub} from '../hub.js';
+import {hubAddress} from '../hub/address.js';
+import {fetchHub} from '../hub/client.js';
+import {parsePairingCode, pairingAttempt, pairHub} from '../hub/pairing.js';
+import {hubState} from '../hub/readings.js';
+import {hubEntries, cacheHubEntries, saveHub, loadHub, forgetHub} from '../hub/store.js';
 import {connection, encodeCode, fixture, pairing, startHub} from './hub-fixture.js';
 
 const TOKEN = 'fixture-read-token';
@@ -42,7 +45,7 @@ hub.code = example.content.secret;
 const codeFor = (addresses, more = {}) => encodeCode({...example.content, addresses, ...more});
 const attempt = pairingAttempt(codeFor(prefixed));
 const paired = await pairHub(attempt);
-check(loadHub() === null, 'pairing alone saves no connection');
+check(await loadHub() === null, 'pairing alone saves no connection');
 const keys = value => Object.keys(value).sort();
 const [request] = hub.pairings;
 check(same(keys(request), keys(example.request)) && same(keys(request.peer), keys(example.request.peer)) && request.peer.kind === 'bar'
@@ -59,11 +62,11 @@ check((await message(() => pairHub(pairingAttempt(codeFor([{url: 'https://127.0.
     'an unreachable hub names the addresses tried');
 
 const saved = connection(hub, TOKEN, {addresses: prefixed, last: address});
-saveHub(saved);
+await saveHub(saved);
 const hubsPath = `${GLib.get_user_config_dir()}/usagestat-bar/hubs`;
 const mode = Gio.File.new_for_path(hubsPath).query_info('unix::mode', Gio.FileQueryInfoFlags.NONE, null).get_attribute_uint32('unix::mode');
 check((mode & 0o777) === 0o600, 'the connection file is private');
-check(loadHub().token === TOKEN, 'the connection is kept');
+check((await loadHub()).token === TOKEN, 'the connection is kept');
 
 const before = hub.calls;
 const document = await fetchHub(saved);
@@ -106,16 +109,16 @@ for (const state of ['no-data', 'unsupported']) check(!hubState(state).error && 
 for (const state of ['missing-auth', 'credential-denied', 'credential-unavailable', 'credential-account-mismatch', 'credential-malformed', 'timed-out', 'failed'])
     check(hubState(state).error && !hubState(state).error.includes(state), `${state} is a readable error`);
 
-cacheHubEntries(fixture());
+await cacheHubEntries(fixture());
 const reset = fixture(); reset.providers[0].snapshot.metrics.shift(); reset.providers[0].snapshot.resetWindows = ['Session'];
-cacheHubEntries(reset);
-check(hubEntries()[0].windows.some(window => window.id === 'Session'), 'a limit that just reset stays selectable');
+await cacheHubEntries(reset);
+check((await hubEntries())[0].windows.some(window => window.id === 'Session'), 'a limit that just reset stays selectable');
 const cached = new TextDecoder().decode(Gio.File.new_for_path(hubsPath.replace('hubs', 'hub-entries')).load_contents(null)[1]);
 check(!cached.includes(TOKEN) && !cached.includes('"used"'), 'the entry cache has no token or readings');
-saveHub({...saved, id: 'ab'.repeat(16)});
-check(hubEntries().length === 0, 'entries belong to one hub');
-forgetHub();
-check(loadHub() === null && JSON.parse(new TextDecoder().decode(GLib.file_get_contents(hubsPath)[1])).id === request.peer.id,
+await saveHub({...saved, id: 'ab'.repeat(16)});
+check((await hubEntries()).length === 0, 'entries belong to one hub');
+await forgetHub();
+check(await loadHub() === null && JSON.parse(new TextDecoder().decode(GLib.file_get_contents(hubsPath)[1])).id === request.peer.id,
     'forgetting a hub keeps this computer’s ID');
 hub.close();
 
@@ -170,16 +173,16 @@ backend.set_default_database(system);
 const silent = new Gio.SocketListener();
 const port = silent.add_any_inet_port(null);
 const roaming = at(`https://127.0.0.1:${port}`, stand_in.address, secure.address);
-saveHub(roaming);
+await saveHub(roaming);
 let started = GLib.get_monotonic_time();
 await fetchHub(roaming);
 check(GLib.get_monotonic_time() - started < 5e6, 'a dead address costs less than five seconds');
-check(loadHub().last === secure.address && same(loadHub().addresses, secure.addresses), 'the working address and the hub’s own list are kept');
+check((await loadHub()).last === secure.address && same((await loadHub()).addresses, secure.addresses), 'the working address and the hub’s own list are kept');
 started = GLib.get_monotonic_time();
 await fetchHub({...roaming, last: secure.address});
 check(GLib.get_monotonic_time() - started < 1e6 && stand_in.calls === 0, 'the address that worked is tried first');
-saveHub({...roaming, token: 'replaced'});
+await saveHub({...roaming, token: 'replaced'});
 await fetchHub(roaming);
-check(loadHub().token === 'replaced', 'a late answer cannot undo a new pairing');
+check((await loadHub()).token === 'replaced', 'a late answer cannot undo a new pairing');
 for (const server of [secure, stand_in, trusted]) server.close();
 silent.close();
