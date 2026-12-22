@@ -164,6 +164,9 @@ class UsageStatProviderListPage extends Page {
             // Nothing was chosen.
             return;
         }
-        chosen(file.get_path());
+        const path = file.get_path();
+        // A file on another computer may have none.
+        if (path)
+            chosen(path);
     }
 });

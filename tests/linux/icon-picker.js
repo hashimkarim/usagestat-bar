@@ -207,14 +207,21 @@ app.connect('activate', () => {
                 entry(provider(page, 'codex'), 'Name', 'Renamed');
                 assert(read('usagestat-dev').includes('displayName = "Renamed"'), 'The edit was not saved');
                 equal(read('usagestat'), stable);
+                // The CLI goes away while its providers are shown, as during a reinstall.
+                Gio.File.new_for_path(developer).delete(null);
+                equal(await page.setup.load(), false);
+                entry(provider(page, 'codex'), 'Name', 'Kept');
+                assert(read('usagestat-dev').includes('displayName = "Kept"'), 'An edit was lost');
+                await page.reload();
+                equal(shown(), title);
+                equal(read('usagestat'), stable);
             } finally {
                 prefs.set_string('usagestat-cli-path', fixture);
             }
             equal(shown(), title);
             page.setup.save();
-            assert(read('usagestat-dev').includes('displayName = "Renamed"'), 'The stable settings replaced the others');
+            assert(read('usagestat-dev').includes('displayName = "Kept"'), 'The stable settings replaced the others');
             equal(read('usagestat'), stable);
-            Gio.File.new_for_path(developer).delete(null);
             checks.push('switching between the stable and the development CLI keeps their settings apart');
         }
         {
@@ -224,6 +231,11 @@ app.connect('activate', () => {
             await wait(() => setup.manifests.size === 2);
             setup.manifests.get('codex').supportedModes = ['api'];
             equal(modes(), ['auto', 'api']);
+            const form = row(page, 'Add Provider Source');
+            form.expanded = true;
+            const {model} = row(form, 'Source');
+            equal([...Array(model.get_n_items()).keys()].map(i => model.get_string(i)), modes());
+            form.expanded = false;
             try {
                 prefs.set_string('usagestat-cli-path', '/missing/usagestat');
                 equal(modes(), all6);

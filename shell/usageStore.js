@@ -136,6 +136,7 @@ export class UsageStore {
         if (this.source !== 'local')
             return;
         this._stopRefresh();
+        this.manifests = new Map();
         await this.refresh();
     }
 

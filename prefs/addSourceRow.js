@@ -62,5 +62,7 @@ export function addSourceRow(page, setup, added) {
     for (const child of [provider, name.row, command.row, source, createRow])
         row.add_row(child);
     update();
+    // The CLI may have said meanwhile which sources a provider has.
+    row.connect('notify::expanded', update);
     return row;
 }

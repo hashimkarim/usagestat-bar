@@ -55,19 +55,16 @@ class UsageStatProvidersPage extends ProviderListPage {
 
         this.start(this.takeTarget());
         for (const key of ['usagestat-cli-path', 'usagestat-plugin-dir'])
-            this.listen(settings, `changed::${key}`, () => this._changeCli());
-        this.reload();
-    }
-
-    _changeCli() {
-        this.setup.changeCli();
-        this._checks.forgetAll();
-        this.render(this.expandedKey);
+            this.listen(settings, `changed::${key}`, () => this.reload());
         this.reload();
     }
 
     /** Asks the CLI again which providers it has. */
     async reload() {
+        if (this.setup.changeCli()) {
+            this._checks.forgetAll();
+            this.render(this.expandedKey);
+        }
         if (await this.setup.load())
             this.render(this.expandedKey);
     }

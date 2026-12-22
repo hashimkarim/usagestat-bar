@@ -33,17 +33,22 @@ export class ProviderSetup {
         saveConfig(this.config, this._binary);
     }
 
-    /** Uses the CLI and plugin folder that the settings name now. */
+    /**
+     * Uses the CLI and plugin folder that the settings name now. Returns whether
+     * they are others; then `providers` may be new objects.
+     */
     changeCli() {
         const {_binary, _pluginDir} = this;
         this._binary = settingsBinary(this._settings);
         this._pluginDir = settingsPluginDir(this._settings);
         this.bundledIds = bundledProviderIds(this._binary);
-        if (_binary !== this._binary || _pluginDir !== this._pluginDir)
+        const isAnother = _binary !== this._binary || _pluginDir !== this._pluginDir;
+        if (isAnother)
             this.manifests = new Map();
         // The stable and the development CLI have their own configurations.
         if (configPath(_binary) !== configPath(this._binary))
             this.config = loadConfig(this._binary);
+        return isAnother;
     }
 
     /** Saves one field of a provider. Leaves the field out when it is empty. */
@@ -120,8 +125,6 @@ export class ProviderSetup {
 
     /** Asks the CLI for its providers and adds the ones that are new. Returns whether it answered. */
     async load() {
-        // It may have been installed or removed meanwhile.
-        this.changeCli();
         const {_binary, _pluginDir} = this;
         let found;
         try {
@@ -135,6 +138,8 @@ export class ProviderSetup {
         if (!Array.isArray(found) || isOutdated || this._cancellable.is_cancelled())
             return false;
         this.manifests = new Map(found.map(manifest => [manifest.id, manifest]));
+        // It may have been installed only now.
+        this.bundledIds = bundledProviderIds(settingsBinary(this._settings));
         const known = new Set(this.providers.map(({id}) => id));
         const added = [...this.manifests.keys()].filter(id => id && !known.has(id));
         for (const id of added)

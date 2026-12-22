@@ -131,8 +131,12 @@ class PathSection {
             // Nothing was chosen.
             return;
         }
-        this._entry.text = file.get_path();
-        this._settings.set_string(this._key, file.get_path());
+        const path = file.get_path();
+        // A file on another computer may have none.
+        if (!path)
+            return;
+        this._entry.text = path;
+        this._settings.set_string(this._key, path);
     }
 }
 
