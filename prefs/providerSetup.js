@@ -30,11 +30,13 @@ function refill(provider, fields) {
 export class ProviderSetup {
     /**
      * `manifestsChanged` is called when the CLI has said something new about its
-     * providers, `updated` when the rows no longer show what is saved, and `saved`
-     * after reading the file, with the reason when nothing can be saved.
+     * providers, `foldersChanged` when the file names other plugin folders, `updated`
+     * when the rows no longer show what is saved, and `saved` after reading or
+     * writing the file, with the reason when nothing can be saved.
      */
-    constructor(settings, cancellable, {manifestsChanged, updated, saved}) {
+    constructor(settings, cancellable, {manifestsChanged, foldersChanged, updated, saved}) {
         this._manifestsChanged = manifestsChanged;
+        this._foldersChanged = foldersChanged;
         this._updated = updated;
         this._saved = saved;
         this._settings = settings;
@@ -55,6 +57,11 @@ export class ProviderSetup {
         return this.config.providers;
     }
 
+    /** What decides which plugins the CLI has. */
+    get _origin() {
+        return JSON.stringify([this._binary, this._pluginDir, this.config.pluginDirs]);
+    }
+
     _setManifests(manifests) {
         this.manifests = manifests;
         this._manifestsChanged();
@@ -73,10 +80,14 @@ export class ProviderSetup {
         try {
             saved = savedConfig(this._binary) ?? loadConfig(this._binary);
         } catch (error) {
-            problem = `${configPath(this._binary)}: ${error.message}`;
+            problem = error;
         }
-        this._saved(problem);
+        this._report(problem);
         return saved;
+    }
+
+    _report(error) {
+        this._saved(error && `${configPath(this._binary)}: ${error.message}`);
     }
 
     /** Writes the file only when it would say something else, because comments are lost. */
@@ -106,26 +117,58 @@ export class ProviderSetup {
         if (text === this._known)
             return false;
         this._known = text;
+        const origin = this._origin;
         const current = new Map(this.providers.map(provider => [providerKey(provider), provider]));
         const providers = saved.providers.map(provider => refill(current.get(providerKey(provider)) ?? {}, provider));
         this.config = {...saved, providers};
+        if (origin !== this._origin) {
+            this._setManifests(new Map());
+            this._foldersChanged();
+        }
         this._listFound(current);
         return true;
     }
 
-    /** Saves one change on top of what is saved now. Without reading that in full nothing changes. */
+    /** Returns a function that brings back the providers as they are now. */
+    _remember() {
+        const providers = this.providers.map(provider => [provider, {...provider}]);
+        return () => {
+            this.config.providers = providers.map(([provider, fields]) => refill(provider, fields));
+        };
+    }
+
+    /**
+     * Saves one change on top of what is saved now, and returns its result. Nothing
+     * changes, and the result is null, when that cannot be read in full or written.
+     */
     _edit(change) {
         const saved = this._readSaved();
         if (!saved) {
             this._updated();
             return null;
         }
-        const isUpdated = this._takeOver(saved);
-        const result = change();
-        this.save();
+        const origin = this._origin;
+        let isUpdated = this._takeOver(saved);
+        const undo = this._remember();
+        let result = change();
+        try {
+            this.save();
+        } catch (error) {
+            undo();
+            this._report(error);
+            isUpdated = true;
+            result = null;
+        }
         if (isUpdated)
             this._updated();
+        if (origin !== this._origin)
+            this._reload();
         return result;
+    }
+
+    async _reload() {
+        if (await this.load())
+            this._updated();
     }
 
     /**
@@ -195,12 +238,14 @@ export class ProviderSetup {
 
     /** Removes a source and the sources in its tab. */
     remove(key) {
-        this._edit(() => {
+        const removed = this._edit(() => {
             const isRemoved = provider => providerKey(provider) === key || provider.tabParent === key;
-            for (const provider of this.providers.filter(isRemoved))
-                this.commandDrafts.delete(providerKey(provider));
+            const sources = this.providers.filter(isRemoved);
             this.config.providers = this.providers.filter(provider => !isRemoved(provider));
+            return sources;
         });
+        for (const provider of removed ?? [])
+            this.commandDrafts.delete(providerKey(provider));
     }
 
     /** Moves a source to the place of another one. Returns the moved source. */
@@ -271,10 +316,14 @@ export class ProviderSetup {
 
     /** Asks the CLI for its providers and lists the ones that are not saved. Returns whether it answered. */
     async load() {
-        const {_binary, _pluginDir} = this;
         // Another CLI may have been installed since; `changeCli` must switch to its configuration first.
-        if (configPath(settingsBinary(this._settings)) !== configPath(_binary))
+        if (configPath(settingsBinary(this._settings)) !== configPath(this._binary))
             return false;
+        // The CLI answers for the plugin folders that are saved now.
+        const saved = this._readSaved();
+        if (saved && this._takeOver(saved))
+            this._updated();
+        const origin = this._origin;
         let found;
         try {
             const {stdout} = await runChecked(usagestatArgv(this._settings, ['list'], {json: true}), this._cancellable);
@@ -283,8 +332,7 @@ export class ProviderSetup {
             // Without a CLI every source stays available; the Behaviour page says what is wrong.
             return false;
         }
-        const isOutdated = _binary !== this._binary || _pluginDir !== this._pluginDir;
-        if (!Array.isArray(found) || isOutdated || this._cancellable.is_cancelled())
+        if (!Array.isArray(found) || origin !== this._origin || this._cancellable.is_cancelled())
             return false;
         this._setManifests(new Map(found.map(manifest => [manifest.id, manifest])));
         // It may have been installed only now.

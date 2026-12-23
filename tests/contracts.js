@@ -334,6 +334,7 @@ test('every way to write a configuration value is understood', () => {
         ['\n[refreshSec]\na = 1', /Line 2: refreshSec is not a whole number/],
         ['[hub]\npluginDirs = 1\n[[pluginDirs]]\na = 1', /Line 3: pluginDirs is not a list/],
         ['[[providers]]\nid = "a"\napiKey = 123', /Line 1: apiKey of a is not text/],
+        ['[[providers]]\nid = "a"\nworkspaceID = 123', /Line 1: workspaceID of a is not text/],
         ['[[providers]]\nid = "a"\ncustomCommand = ["ls"]', /Line 1: customCommand of a is not text/],
         ['[[a.b]]\nc = 1\n[a]\nb.d = 2', /Line 4: b already has a value/],
         ['pluginDirs = "/a"', /Line 1: pluginDirs is not a list/],

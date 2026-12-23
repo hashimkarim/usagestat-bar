@@ -98,7 +98,7 @@ export class SourceRows {
         const save = () => {
             const command = entry.text.trim();
             this._setup.assign(this._provider, 'customCommand', command);
-            // It stays a draft while the configuration cannot be read.
+            // It stays a draft while the configuration cannot be read or written.
             if ((this._provider.customCommand ?? '') !== command)
                 return;
             drafts.delete(key);

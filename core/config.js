@@ -275,7 +275,7 @@ function providerProblem({id, enabled = true, hidden = false, settings = {}, ...
         return 'A provider has no id';
     if (typeof enabled !== 'boolean' || typeof hidden !== 'boolean')
         return `enabled and hidden of ${id} must be true or false`;
-    const wrong = TEXT_KEYS.find(key => fields[key] !== undefined && typeof fields[key] !== 'string');
+    const wrong = [...TEXT_KEYS, 'workspaceID'].find(key => fields[key] !== undefined && typeof fields[key] !== 'string');
     if (wrong)
         return `${wrong} of ${id} is not text in quotes`;
     return isTable(settings) ? null : `settings of ${id} is not a table`;

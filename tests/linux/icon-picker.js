@@ -347,6 +347,45 @@ app.connect('activate', () => {
                 setup.setEnabled(at('claude'), false);
                 equal([saved('fixture-gone'), saved('fixture-late')], [undefined, undefined]);
                 await wait(() => setup.manifests.size === 2);
+                // The file can name other plugin folders meanwhile. What the earlier ones had is gone then.
+                find('fixture-gone');
+                const gone = at('fixture-gone');
+                const check = {result: Promise.resolve({state: 'ok', message: ''})};
+                page._checks._checks.set('earlier', check);
+                edit(next => { next.pluginDirs = ['/plugins/third']; });
+                setup.setEnabled(gone, true);
+                equal([at('fixture-gone'), saved('fixture-gone')], [undefined, undefined]);
+                assert(!page._checks._checks.has('earlier'), 'A check with the earlier plugins was kept');
+                await wait(() => setup.manifests.size === 2);
+                // A rescan reads which folders are named now, so the next edit is not refused.
+                edit(next => { next.pluginDirs = ['/plugins/fourth']; });
+                await page.reload({isRescan: true});
+                equal(setup.config.pluginDirs, ['/plugins/fourth']);
+                // A change that cannot be written is undone, not saved with a later one.
+                setup.add({id: 'fixture-kept', enabled: false, customCommand: 'old'});
+                page.render('fixture-kept');
+                const refused = text();
+                const listed = JSON.stringify(setup.providers);
+                // Permissions would not stop root, which can run this test.
+                setup.save = () => { throw new Error('Read-only file system'); };
+                try {
+                    entry(provider(page, 'fixture-kept'), 'CLI command', 'new').emit('activate');
+                    setup.setEnabled(at('claude'), true);
+                    setup.assignSetting(at('claude'), 'profile', 'two');
+                    setup.add({id: 'codex', instanceId: 'refused', enabled: true});
+                    setup.remove('fixture-kept');
+                    setup.move('fixture-new', 'codex');
+                } finally {
+                    delete setup.save;
+                }
+                equal([JSON.stringify(setup.providers), text()], [listed, refused]);
+                assert(page.description.includes('Read-only file system'), page.description);
+                equal(setup.commandDrafts.get('fixture-kept'), 'new');
+                setup.assign(at('claude'), 'displayName', 'Later');
+                equal([saved('claude').displayName, saved('claude').enabled, saved('fixture-kept').customCommand, saved('refused')],
+                    ['Later', false, 'old', undefined]);
+                equal(page.description || '', '');
+                setup.remove('fixture-kept');
                 Gio.File.new_for_path(file).delete(null);
                 setup.assign(at('claude'), 'region', '');
                 // It was removed, so its accounts and keys do not come back.

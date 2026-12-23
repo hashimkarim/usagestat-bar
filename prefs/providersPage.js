@@ -43,10 +43,11 @@ class UsageStatProvidersPage extends ProviderListPage {
         });
         this.setup = new ProviderSetup(settings, this.cancellable, {
             manifestsChanged: () => this._form.update(),
+            foldersChanged: () => this._checks.forgetAll(),
             updated: () => this._redrawSoon(),
             saved: problem => {
                 this.description = problem
-                    ? _('Changes are not saved, because the configuration cannot be read. %s').format(problem)
+                    ? _('Changes are not saved, because the configuration cannot be read or written. %s').format(problem)
                     : '';
             },
         });
