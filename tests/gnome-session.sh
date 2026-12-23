@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export USAGESTAT_ICON_UPDATES=0
+# Its mount can outlive the session and then keeps the temporary folder from being removed.
+export GVFS_DISABLE_FUSE=1
 source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mode="${1:---check}"
 if [[ "$mode" != --check && "$mode" != --interactive ]]; then
