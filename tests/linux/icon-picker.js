@@ -173,11 +173,14 @@ app.connect('activate', () => {
             const fake = {cancellable: page.cancellable, explainedRequests: new Set(),
                 ask: (_heading, body) => asked.push(body), showError: (_heading, error) => asked.push(error.message)};
             const session = new WebSession(fake, {get_string: () => slow}, setup, chat);
+            let shown;
+            const show = session.showCurlHelp.bind(session);
+            session.showCurlHelp = isWanted => { shown = show(isWanted); };
             const offer = async change => {
                 fake.explainedRequests.clear();
                 session.offerCurlHelp('T3 Chat: vercel challenge');
                 change();
-                await pause(800);
+                await shown;
                 return asked.splice(0);
             };
             equal(await offer(() => {}), ['1. Copy it']);
@@ -264,24 +267,22 @@ app.connect('activate', () => {
             page.setup.add(typed);
             page.render('fixture-typed');
             const saved = () => config().find(({id}) => id === 'fixture-typed').customCommand;
-            let command = row(provider(page, 'fixture-typed'), 'CLI command');
-            command.grab_focus();
-            command.text = 'echo';
+            const command = () => row(provider(page, 'fixture-typed'), 'CLI command');
+            const text = () => all(command()).find(w => w instanceof Gtk.Entry).text;
+            const confirm = () => button(command(), 'Save command');
+            assert(!confirm().visible, 'Nothing to confirm yet');
+            entry(provider(page, 'fixture-typed'), 'CLI command', 'echo');
             await screenshot('custom-command-edited');
-            equal([typed.customCommand, saved()], ['echo {}', 'echo {}']);
+            equal([typed.customCommand, saved(), confirm().visible], ['echo {}', 'echo {}', true]);
             // Drawing the rows again keeps what was typed, and it can still be confirmed.
             await page.reload();
-            command = row(provider(page, 'fixture-typed'), 'CLI command');
-            equal([command.text, typed.customCommand, saved()], ['echo', 'echo {}', 'echo {}']);
-            command.grab_focus();
-            await pause(100);
-            const confirm = all(command).find(w => w instanceof Gtk.Button && w.has_css_class('suggested-action'));
-            assert(confirm.get_mapped() && confirm.get_child_visible(), 'The kept edit cannot be confirmed');
-            command.text = 'echo []';
-            command.emit('apply');
+            equal([text(), typed.customCommand, saved(), confirm().visible], ['echo', 'echo {}', 'echo {}', true]);
+            confirm().emit('clicked');
+            equal([typed.customCommand, saved(), confirm().visible], ['echo', 'echo', false]);
+            entry(provider(page, 'fixture-typed'), 'CLI command', 'echo []').emit('activate');
+            equal([typed.customCommand, saved(), confirm().visible], ['echo []', 'echo []', false]);
             page.render('fixture-typed');
-            equal(row(provider(page, 'fixture-typed'), 'CLI command').text, 'echo []');
-            equal([typed.customCommand, saved()], ['echo []', 'echo []']);
+            equal([text(), confirm().visible], ['echo []', false]);
             page.setup.remove('fixture-typed');
             page.render();
             checks.push('a custom command is saved once it is confirmed, not while it is typed');

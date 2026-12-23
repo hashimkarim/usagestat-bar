@@ -93,19 +93,21 @@ export class SourceRows {
     _commandRow() {
         const key = providerKey(this._provider);
         const drafts = this._setup.commandDrafts;
-        const row = new Adw.EntryRow({
-            title: _('CLI command'),
-            text: this._provider.customCommand ?? '',
-            show_apply_button: true,
-            input_hints: Gtk.InputHints.NO_SPELLCHECK,
-        });
-        if (drafts.has(key))
-            row.text = drafts.get(key);
-        row.connect('changed', () => drafts.set(key, row.text));
-        row.connect('apply', () => {
+        const {row, entry} = entryRow(_('CLI command'), drafts.get(key) ?? this._provider.customCommand,
+            _('Command that prints usagestat-style usage JSON'));
+        const save = () => {
             drafts.delete(key);
-            this._setup.assign(this._provider, 'customCommand', row.text.trim());
+            this._setup.assign(this._provider, 'customCommand', entry.text.trim());
+            confirm.visible = false;
             this._status.recheck();
+        };
+        const confirm = iconButton('object-select-symbolic', _('Save command'), save, ['suggested-action']);
+        confirm.visible = drafts.has(key);
+        row.add_suffix(confirm);
+        entry.connect('activate', save);
+        entry.connect('changed', () => {
+            drafts.set(key, entry.text);
+            confirm.visible = true;
         });
         return row;
     }

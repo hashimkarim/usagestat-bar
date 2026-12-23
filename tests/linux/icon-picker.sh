@@ -44,5 +44,6 @@ dbus-run-session -- bash -c '
     manager=$!
     trap '\''kill "$manager" 2>/dev/null || true'\'' EXIT
     sleep 0.2
-    timeout 60s gjs -m "$1/tests/linux/icon-picker.js"
+    # Only stops a hang; a busy computer needs more than a minute.
+    timeout 300s gjs -m "$1/tests/linux/icon-picker.js"
 ' -- "$source_dir"
