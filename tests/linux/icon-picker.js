@@ -187,6 +187,11 @@ app.connect('activate', () => {
             equal(await offer(() => { chat.enabled = false; }), []);
             chat.enabled = true;
             equal(await offer(() => { setup.providers = []; }), []);
+            setup.providers = [chat];
+            session.showCurlHelp();
+            setup.providers = [];
+            await shown;
+            equal(asked, []);
             Gio.File.new_for_path(slow).delete(null);
             checks.push('cURL help that loads after its provider was disabled or deleted stays closed');
         }

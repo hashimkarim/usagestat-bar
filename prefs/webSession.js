@@ -114,7 +114,7 @@ export class WebSession {
     }
 
     /** `isWanted` tells after loading whether the explanation is still of use. */
-    async showCurlHelp(isWanted = () => true) {
+    async showCurlHelp(isWanted = () => !this._isGone) {
         let help;
         try {
             const argv = usagestatArgv(this._settings,

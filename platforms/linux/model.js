@@ -224,7 +224,8 @@ export class Model {
             pluginDir: this.settings.get_string('usagestat-plugin-dir'), configFile: this.configFile};
         try {
             try {
-                this.manifests = new Map((await fetchProviderManifests(cancellable, options)).map(p => [p.id, p]));
+                const manifests = await fetchProviderManifests(cancellable, options);
+                if (!cancellable.is_cancelled()) this.manifests = new Map(manifests.map(p => [p.id, p]));
             } catch { /* Bundled metadata remains available. */ }
             // A small fixed concurrency bound avoids one provider delaying every other indicator.
             const queue = [...this.providers];
