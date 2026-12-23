@@ -112,6 +112,8 @@ export class Model {
         this.closed = false;
         this.hub = new HubSource(settings, received => {
             this.reload();
+            // Another hub's first reading crosses nothing.
+            if (!this.hub.document) this.previousThreshold.clear();
             for (const entry of received || []) {
                 this.rememberWindows(entry.key, entry.snapshot);
                 if (!entry.stale && !entry.snapshot.resetWindows.length) this.checkThreshold(hubProvider(entry), entry.snapshot);

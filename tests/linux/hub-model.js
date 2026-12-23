@@ -121,6 +121,34 @@ await until(() => view().emptyMessage === 'Hub unreachable', 'another hub');
 assert(!hub.tokens.includes('Bearer third') && !view().providers.length, 'Another hub kept the old numbers');
 passed('another hub replaces the view, and its token goes nowhere else');
 
+const other = startHub();
+other.body.hub.id = 'cd'.repeat(16);
+const session = body => body.providers.find(p => p.key === max.key).snapshot.metrics[0];
+session(other.body).used = 99;
+Object.assign(session(hub.body), {used: 10, resetsAt: session(other.body).resetsAt});
+const pairOther = () => saveHub(connection(other, 'other', {id: other.body.hub.id}));
+const waiting = () => !view().providers.length && view().emptyMessage === 'Waiting for the hub…';
+// The watcher sees the new pairing, or a refresh reads it first.
+for (const watched of [true, false]) {
+    await pair('second');
+    await until(() => view().providers.length === 5, 'the first hub again');
+    await pause(250);
+    const alerts = notified.length;
+    other.hold = true;
+    if (!watched) model.hub._connectionChanged = () => {};
+    await pairOther();
+    if (!watched) model.refresh();
+    await until(() => other.held.length === 1, 'the other hub is asked');
+    assert(waiting(), 'The numbers of the previous hub stay until the new one answers');
+    other.release();
+    await until(() => view().providers.length === 5, 'the other hub answers');
+    equal([view().providers.find(p => p.key === max.key).used, notified.length], [99, alerts]);
+    delete model.hub._connectionChanged;
+    await pause(250);
+}
+other.close();
+passed('the numbers of a replaced hub are gone before the new hub answers');
+
 await pair('second');
 await until(() => view().providers.length === 5, 'restored pairing');
 await forgetHub();

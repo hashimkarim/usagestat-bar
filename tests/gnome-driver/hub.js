@@ -108,6 +108,26 @@ export async function runHub(driver) {
         await app._indicator.refresh();
         app._indicator.settings.reset('usage-thresholds');
     });
+    await check('the numbers of a replaced hub are gone before the new hub answers', async () => {
+        const {store} = app._indicator;
+        const connect = target => GLib.file_set_contents(`${config}/usagestat-bar/hubs`,
+            JSON.stringify({hubs: [connection(target, TOKEN, {id: target.body.hub.id})]}));
+        const shown = () => [...popup(), ...labels(app._indicator.panelView)];
+        const other = startHub();
+        other.body.hub.id = 'cd'.repeat(16);
+        other.hold = true;
+        assert(shown().some(text => /\d%/.test(text)) && store.alerts._reached.size, 'Nothing to forget');
+        connect(other);
+        await driver._until(() => other.held.length === 1, 'the other hub is asked');
+        says('Waiting for the hub');
+        assert(!shown().some(text => /\d%/.test(text)), `Numbers of the previous hub: ${shown().join(' | ')}`);
+        equal([store.usage.size, store.alerts._reached.size], [0, 0]);
+        other.release();
+        await driver._until(() => store.tabs.length === 5, 'the other hub');
+        connect(hub);
+        await driver._until(() => hub.body.hub.id === store.hub.document?.hub.id, 'the first hub again');
+        other.close();
+    });
     for (const [scheme, theme] of [['default', 'light'], ['prefer-dark', 'dark']]) {
         await check(`extension preferences open in ${theme}`, async () => {
             app._indicator.menu.close();

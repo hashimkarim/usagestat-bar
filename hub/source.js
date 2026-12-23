@@ -52,6 +52,10 @@ export class HubSource {
 
     reset() {
         this._cancel();
+        this._forgetReadings();
+    }
+
+    _forgetReadings() {
         this.document = null;
         this.receivedAt = null;
         this.warning = '';
@@ -104,6 +108,8 @@ export class HubSource {
             if (cancellable.is_cancelled())
                 return;
             this._connection = connectionKey(hub);
+            if (this.document && hub?.id !== this.document.hub.id)
+                this._dropReplacedHub();
             const document = await fetchHub(hub, cancellable);
             if (cancellable.is_cancelled())
                 return;
@@ -141,8 +147,14 @@ export class HubSource {
         // An answer for the old connection must not arrive after this.
         this._cancel();
         if (hub?.id !== this.document?.hub.id)
-            this.reset();
+            this._dropReplacedHub();
         this._scheduleRefresh();
+    }
+
+    /** The readings of the previous hub must not stay on screen until the new one answers. */
+    _dropReplacedHub() {
+        this._forgetReadings();
+        this._notify();
     }
 
     // One replacement emits several events.
