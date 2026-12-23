@@ -30,6 +30,11 @@ export class WebSession {
         this._provider = provider;
     }
 
+    /** The provider was deleted, or another CLI with its own providers was chosen. */
+    get _isGone() {
+        return !this._setup.providers.includes(this._provider);
+    }
+
     /** T3 Chat needs a whole request instead of a cookie. */
     get needsCurl() {
         return providerBaseId(this._provider) === 't3chat';
@@ -59,11 +64,12 @@ export class WebSession {
         try {
             // The plugin may know a better sign-in page.
             await this._setup.load();
+            if (this._isGone)
+                return;
             const argv = usagestatArgv(this._settings,
                 ['auth', 'import-cookies', '--provider', providerBaseId(this._provider), '--format', 'json']);
             const {stdout, stderr, status} = await runAsync(argv, this._page.cancellable);
-            // The provider may be gone after another CLI was chosen or it was deleted.
-            if (!this._setup.providers.includes(this._provider))
+            if (this._isGone)
                 return;
             if (!stdout.trim())
                 throw new Error(stderr.trim() || _('No cookies were imported.'));
@@ -76,7 +82,8 @@ export class WebSession {
             else
                 throw new Error(importMessage(result, stderr));
         } catch (error) {
-            this._page.showError(_('Could not import cookies'), error);
+            if (!this._isGone)
+                this._page.showError(_('Could not import cookies'), error);
         }
     }
 
@@ -151,6 +158,6 @@ export class WebSession {
         if (!this.needsCurl || !/vercel|challenge/i.test(message) || this._page.explainedRequests.has(request))
             return;
         this._page.explainedRequests.add(request);
-        this.showCurlHelp(() => this._provider.enabled !== false && this._setup.providers.includes(this._provider));
+        this.showCurlHelp(() => this._provider.enabled !== false && !this._isGone);
     }
 }

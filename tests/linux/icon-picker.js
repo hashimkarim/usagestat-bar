@@ -284,7 +284,9 @@ app.connect('activate', () => {
             equal([typed.customCommand, saved(), confirm().visible], ['echo []', 'echo []', false]);
             page.render('fixture-typed');
             equal([text(), confirm().visible], ['echo []', false]);
+            entry(provider(page, 'fixture-typed'), 'CLI command', 'unconfirmed');
             page.setup.remove('fixture-typed');
+            equal(page.setup.commandDrafts.size, 0);
             page.render();
             checks.push('a custom command is saved once it is confirmed, not while it is typed');
         }
@@ -310,6 +312,17 @@ app.connect('activate', () => {
                 page.render('codex');
                 await wait(() => codex.cookieHeader === 'a=b');
                 equal(header().text, 'a=b');
+                // A provider that is gone when the command fails gets no message.
+                const {providers} = page.setup;
+                const messages = [];
+                page.showError = heading => messages.push(heading);
+                const session = new WebSession(page, prefs, page.setup, {...codex});
+                await session.importCookies(() => messages.push('imported'));
+                page.setup.manifests = new Map();
+                prefs.set_string('usagestat-cli-path', '/missing/usagestat');
+                await session.importCookies(() => messages.push('imported'));
+                delete page.showError;
+                equal([messages, page.setup.providers === providers], [[], true]);
             } finally {
                 page.setup.assign(codex, 'cookieHeader', '');
                 page.setup.assign(codex, 'source', undefined);

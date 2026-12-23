@@ -464,13 +464,24 @@ export default class BaselineDriver extends Extension {
             const path = settings.get_string('usagestat-cli-path');
             const developer = `${GLib.getenv('USAGESTAT_TEST_OUTPUT_DIR')}/usagestat-dev`;
             Gio.File.new_for_path(developer).replace_contents(
-                new TextEncoder().encode('#!/bin/sh\necho "Not signed in" >&2\nexit 1\n'), null, false,
+                new TextEncoder().encode('#!/bin/sh\nsleep 1\necho "Not signed in" >&2\nexit 1\n'), null, false,
                 Gio.FileCreateFlags.NONE, null);
             GLib.spawn_command_line_sync(`chmod 755 ${GLib.shell_quote(developer)}`);
+            // It has its configuration already; creating one would draw the bar again by itself.
+            const config = name => `${GLib.get_user_config_dir()}/${name}/config.toml`;
+            GLib.mkdir_with_parents(GLib.path_get_dirname(config('usagestat-dev')), 0o700);
+            Gio.File.new_for_path(config('usagestat')).copy(Gio.File.new_for_path(config('usagestat-dev')),
+                Gio.FileCopyFlags.OVERWRITE, null, null);
+            await delay(1500);
             try {
                 assert(store.usage.has('codex') && store.alerts._reached.has('codex'), 'Nothing to forget');
+                assert([popup(), texts(app._indicator.panelView)].every(part => part.some(text => /\d%/.test(text))), 'No reading is shown');
                 settings.set_string('usagestat-cli-path', developer);
-                await this._until(() => store._binary === developer && !store.loading, 'the development CLI');
+                await this._until(() => store._binary === developer, 'the development CLI');
+                assert(store.loading, 'The CLI answered too soon');
+                const shown = [...popup(), ...texts(app._indicator.panelView)];
+                assert(!shown.some(text => /\d%/.test(text)), `Readings of the stable CLI: ${shown.join(' | ')}`);
+                await this._until(() => !store.loading, 'the answer of the development CLI');
                 assert(store.errors.get('codex')?.includes('Not signed in'), store.errors.get('codex'));
                 equal([store.usage.size, store.alerts._reached.size], [0, 0]);
             } finally {

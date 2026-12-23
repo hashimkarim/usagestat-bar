@@ -163,8 +163,7 @@ export class UsageStore {
     async reloadProviders() {
         if (this.source !== 'local')
             return;
-        if (await this._loadProviders(this._cancellable))
-            this._changed();
+        await this._loadProviders(this._cancellable);
     }
 
     /** Null while it depends on a configuration that `start` is still looking for. */
@@ -243,6 +242,7 @@ export class UsageStore {
         const previous = this.providers;
         this._setProviders(setup.providers);
         this._forgetReplaced(previous);
+        this._changed();
         return {...setup, providers: found};
     }
 

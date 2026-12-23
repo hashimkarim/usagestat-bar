@@ -85,8 +85,10 @@ export class ProviderSetup {
 
     /** Removes a source and the sources in its tab. */
     remove(key) {
-        this.config.providers = this.providers.filter(provider =>
-            providerKey(provider) !== key && provider.tabParent !== key);
+        const isRemoved = provider => providerKey(provider) === key || provider.tabParent === key;
+        for (const provider of this.providers.filter(isRemoved))
+            this.commandDrafts.delete(providerKey(provider));
+        this.config.providers = this.providers.filter(provider => !isRemoved(provider));
         this.save();
     }
 
