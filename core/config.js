@@ -70,8 +70,12 @@ export function defaultConfig() {
     };
 }
 
-/** What a new configuration takes over. The hooks and the hub of another CLI stay its own. */
-export const startingFrom = ({refreshSec, pluginDirs, providers}) => ({refreshSec, pluginDirs, providers});
+/**
+ * What the first configuration of one CLI takes over from that of the other. Its
+ * hooks and hub stay its own. With an error, what is missing may have disabled something.
+ */
+export const startingFrom = ({refreshSec, pluginDirs, providers, error}) =>
+    error ? defaultConfig() : {refreshSec, pluginDirs, providers};
 
 export function ensureProviderShape(config) {
     const next = (config && typeof config === 'object') ? {...config} : defaultConfig();

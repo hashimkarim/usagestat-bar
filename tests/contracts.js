@@ -277,6 +277,25 @@ test('saving keeps what the configuration says for the CLI alone', () => {
     // Another CLI starts with its providers, but does not run its hooks as well.
     assert(!formatConfigToml(startingFrom(config)).includes('hook'));
 });
+test('a new configuration takes nothing over from one with an error', async () => {
+    const [stable, developer] = [configPath(), configPath('usagestat-dev')];
+    loadConfig();
+    const [, original] = GLib.file_get_contents(stable);
+    const text = '[[providers]]\nid = "mine"\nsource = "custom"\ncustomCommand = "echo {}"\nenabled = true\n';
+    try {
+        for (const load of [loadConfig, binary => loadConfigAsync(binary, new Gio.Cancellable())]) {
+            for (const [saved, taken] of [[text, true], [text.replace('true', 'flase'), false]]) {
+                GLib.file_set_contents(stable, saved);
+                const {providers} = await load('usagestat-dev');
+                equal(providers.some(({id}) => id === 'mine'), taken);
+                equal(new TextDecoder().decode(GLib.file_get_contents(developer)[1]).includes('mine'), taken);
+                Gio.File.new_for_path(developer).delete(null);
+            }
+        }
+    } finally {
+        GLib.file_set_contents(stable, original);
+    }
+});
 test('every way to write a configuration value is understood', () => {
     const provider = line => parseConfigToml(`[[ providers ]]\r\n${line}\nid = "after"`).providers[0];
     const valueOf = value => provider(`x = ${value}`).x;
@@ -284,6 +303,9 @@ test('every way to write a configuration value is understood', () => {
     equal(valueOf('"""\none\n"two" \\\n   three"""'), 'one\n"two" three');
     equal(valueOf("'''\nC:\\new'''"), 'C:\\new');
     equal([valueOf('-2.5'), valueOf('[]'), valueOf('{}')], [-2.5, [], {}]);
+    // Only a line feed ends a comment.
+    for (const separator of ['\u2028', '\u2029', '\u0085'])
+        equal(provider(`# such as${separator}customCommand = "echo"\nx = [1, # or${separator}2,\n]`), {x: [1], id: 'after'});
     // A line that cannot be read does not take the next ones with it.
     equal(provider('x = [1'), {id: 'after'});
     for (const [text, error] of [
@@ -312,6 +334,9 @@ test('every way to write a configuration value is understood', () => {
         ['pluginDirs = "/a"', /Line 1: pluginDirs is not a list/],
         ['pluginDirs = ["/a", 1]', /Line 1: pluginDirs is not a list/],
         ['[[providers]]\nx = 2025-02-29', /Line 2:/],
+        ['# a\rb', /Line 1: There is a control character/],
+        ['[[providers]]\nid = "a\x07"', /Line 2: There is a control character/],
+        ['[[providers]]\nx =\u00a01', /Line 2:/],
         ['[[providers]]\nx = 24:00:00', /Line 2:/],
         ['[[providers]]\nx = "\\ud800"', /Line 2:/],
         ['[[providers]]\nsettings.x = 1.0\n[providers.settings.x]\ny = 2', /Line 3: x already has a value/],

@@ -1,6 +1,9 @@
 // Reads and writes the TOML of usagestat's configuration. GJS has no parser for it.
 
 const ESCAPES = {b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\x1b', '"': '"', '\\': '\\'};
+// Not `.` and `\s`: they also know line breaks and spaces that TOML does not.
+const BLANK = /[ \t\r\n]+|#[^\n]*/y;
+const FORBIDDEN = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)/;
 const BARE_KEY = /^[A-Za-z0-9_-]+$/;
 const DIGITS = String.raw`\d(?:_?\d)*`;
 const TIME = String.raw`\d\d:\d\d(?::\d\d(?:\.\d+)?)?`;
@@ -67,22 +70,25 @@ class TomlReader {
         };
         while (this._at < this._text.length) {
             const start = this._at;
-            this._skip(/[\s]+|#.*/y);
+            this._skip(BLANK);
             const from = this._at;
             countLines(start, from);
             let statement = {};
             try {
                 if (from < this._text.length)
                     statement = this._peek('[') ? this._header() : this._assignment();
-                this._skip(/[ \t\r]+|#.*/y);
+                this._skip(/[ \t\r]+|#[^\n]*/y);
                 if (this._at < this._text.length)
                     this._expect('\n');
             } catch {
                 statement = {error: 'This is not valid TOML'};
                 this._at = from;
-                this._take(/.*\n?/y);
+                this._take(/[^\n]*\n?/y);
             }
-            yield {raw: this._text.slice(start, this._at), line, ...statement};
+            const raw = this._text.slice(start, this._at);
+            if (FORBIDDEN.test(raw))
+                statement = {error: 'There is a control character'};
+            yield {raw, line, ...statement};
             countLines(from, this._at);
         }
     }
@@ -143,11 +149,11 @@ class TomlReader {
         const items = [];
         this._expect(open);
         while (true) {
-            this._skip(/\s+|#.*/y);
+            this._skip(BLANK);
             if (this._peek(close))
                 break;
             items.push(readItem());
-            this._skip(/\s+|#.*/y);
+            this._skip(BLANK);
             if (!this._peek(close))
                 this._expect(',');
         }
@@ -165,11 +171,11 @@ class TomlReader {
 
     /** A string on one line, which a key can also be. */
     _line() {
-        return this._take(/'([^'\n]*)'/y) ?? this._unescape(this._need(/"((?:[^"\\\n]|\\.)*)"/y));
+        return this._take(/'([^'\n]*)'/y) ?? this._unescape(this._need(/"((?:[^"\\\n]|\\[^\n])*)"/y));
     }
 
     _unescape(text) {
-        return text.replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([ \t\r]*\n\s*)|([^]))/g,
+        return text.replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([ \t\r]*\n[ \t\r\n]*)|([^]))/g,
             (_match, byte, short, long, lineBreak, char) => {
                 const code = byte || short || long;
                 if (code) {
