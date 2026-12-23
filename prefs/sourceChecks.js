@@ -113,18 +113,24 @@ export class SourceChecks {
         return judge(stdout);
     }
 
+    /** Reads what a check needs from the configuration in use. Fails when the settings name another one meanwhile. */
+    async _prepare(read, provider) {
+        const binary = settingsBinary(this._settings);
+        const pluginDir = settingsPluginDir(this._settings);
+        const result = await read(provider, configPath(binary), this._cancellable);
+        if (binary !== settingsBinary(this._settings) || pluginDir !== settingsPluginDir(this._settings))
+            throw new Error(_('Another CLI or plugin folder was chosen meanwhile.'));
+        return result;
+    }
+
     async _runCommand(provider) {
-        await checkSaved(provider, configPath(settingsBinary(this._settings)), this._cancellable);
+        await this._prepare(checkSaved, provider);
         return runChecked(['bash', '-lc', provider.customCommand || ''], this._cancellable);
     }
 
     async _askCli(provider) {
         const source = provider.source || 'auto';
-        const binary = settingsBinary(this._settings);
-        const pluginDir = settingsPluginDir(this._settings);
-        const {configFile, input} = await accountRequest(provider, configPath(binary), this._cancellable);
-        if (binary !== settingsBinary(this._settings) || pluginDir !== settingsPluginDir(this._settings))
-            throw new Error(_('Another CLI or plugin folder was chosen meanwhile.'));
+        const {configFile, input} = await this._prepare(accountRequest, provider);
         const argv = usagestatArgv(this._settings, [
             'usage', '--provider', providerBaseId(provider),
             ...source === 'auto' ? [] : ['--source', source],

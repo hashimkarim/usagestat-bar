@@ -16,6 +16,16 @@ function textToSave(config) {
     return formatConfigToml(config);
 }
 
+/** How a provider that only the CLI knows is listed. */
+const foundProvider = id => ({id, enabled: false, ...DEFAULT_HIDDEN_IDS.has(id) ? {hidden: true} : {}});
+
+/** Gives a provider other fields. Its row keeps the object. */
+function refill(provider, fields) {
+    for (const key of Object.keys(provider))
+        delete provider[key];
+    return Object.assign(provider, fields);
+}
+
 /** The local configuration, together with what the installed CLI knows about each provider. */
 export class ProviderSetup {
     /**
@@ -31,10 +41,12 @@ export class ProviderSetup {
         this._cancellable = cancellable;
         this._binary = settingsBinary(settings);
         this._pluginDir = settingsPluginDir(settings);
-        this._load();
-        this.bundledIds = bundledProviderIds(this._binary);
         /** Provider ID to the plugin's description of itself. */
         this.manifests = new Map();
+        /** The providers that are listed because the CLI has them, not because they are saved. */
+        this._found = new Set();
+        this._load();
+        this.bundledIds = bundledProviderIds(this._binary);
         /** Provider key to a custom command that was typed but not confirmed. */
         this.commandDrafts = new Map();
     }
@@ -69,11 +81,19 @@ export class ProviderSetup {
 
     /** Writes the file only when it would say something else, because comments are lost. */
     save() {
-        const text = textToSave(this.config);
+        const config = {...this.config, providers: this.providers.filter(provider => !this._isUntouched(provider))};
+        const text = textToSave(config);
         if (text === this._known)
             return;
-        saveConfig(this.config, this._binary);
+        saveConfig(config, this._binary);
         this._known = text;
+    }
+
+    /** Whether a provider is only listed for having been found. Nothing was set here, and no source is in its tab. */
+    _isUntouched(provider) {
+        const text = fields => formatConfigToml({providers: [fields]});
+        return this._found.has(provider) && !this.childrenOf(provider).length
+            && text(provider) === text(foundProvider(provider.id));
     }
 
     /**
@@ -87,14 +107,9 @@ export class ProviderSetup {
             return false;
         this._known = text;
         const current = new Map(this.providers.map(provider => [providerKey(provider), provider]));
-        const providers = saved.providers.map(provider => {
-            const kept = current.get(providerKey(provider)) ?? {};
-            for (const key of Object.keys(kept))
-                delete kept[key];
-            return Object.assign(kept, provider);
-        });
+        const providers = saved.providers.map(provider => refill(current.get(providerKey(provider)) ?? {}, provider));
         this.config = {...saved, providers};
-        this._addFound();
+        this._listFound(current);
         return true;
     }
 
@@ -123,8 +138,10 @@ export class ProviderSetup {
         this._pluginDir = settingsPluginDir(this._settings);
         this.bundledIds = bundledProviderIds(this._binary);
         const isAnother = _binary !== this._binary || _pluginDir !== this._pluginDir;
-        if (isAnother)
+        if (isAnother) {
             this._setManifests(new Map());
+            this._listFound();
+        }
         // The stable and the development CLI have their own configurations.
         if (configPath(_binary) !== configPath(this._binary)) {
             this._load();
@@ -235,16 +252,24 @@ export class ProviderSetup {
         return source === 'auto' ? this.manifestOf(provider)?.autoMode || 'auto' : source;
     }
 
-    /** Lists the CLI's new providers. They are saved with the next edit, not only for having been found. */
-    _addFound() {
-        const known = new Set(this.providers.map(({id}) => id));
-        for (const id of this.manifests.keys()) {
-            if (id && !known.has(id))
-                this.providers.push({id, enabled: false, ...DEFAULT_HIDDEN_IDS.has(id) ? {hidden: true} : {}});
+    /**
+     * Lists the CLI's providers that are not saved, and no longer those it had
+     * before. Each is saved once it is edited. `current` has the objects of the rows.
+     */
+    _listFound(current = new Map(this.providers.map(provider => [providerKey(provider), provider]))) {
+        for (const provider of this._found) {
+            const place = this.providers.indexOf(provider);
+            if (place >= 0 && this._isUntouched(provider))
+                this.providers.splice(place, 1);
         }
+        const known = new Set(this.providers.map(({id}) => id));
+        const found = [...this.manifests.keys()].filter(id => id && !known.has(id))
+            .map(id => refill(current.get(id) ?? {}, foundProvider(id)));
+        this.providers.push(...found);
+        this._found = new Set(found);
     }
 
-    /** Asks the CLI for its providers and adds the ones that are new. Returns whether it answered. */
+    /** Asks the CLI for its providers and lists the ones that are not saved. Returns whether it answered. */
     async load() {
         const {_binary, _pluginDir} = this;
         // Another CLI may have been installed since; `changeCli` must switch to its configuration first.
@@ -264,7 +289,7 @@ export class ProviderSetup {
         this._setManifests(new Map(found.map(manifest => [manifest.id, manifest])));
         // It may have been installed only now.
         this.bundledIds = bundledProviderIds(settingsBinary(this._settings));
-        this._addFound();
+        this._listFound();
         return true;
     }
 }

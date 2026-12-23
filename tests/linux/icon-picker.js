@@ -310,14 +310,43 @@ app.connect('activate', () => {
                 GLib.file_set_contents(file, commented);
                 new ProvidersPage(prefs).close();
                 equal(await setup.load(), true);
-                // Not even when a plugin was installed. It is saved with the next edit.
-                setup.manifests = new Map([['fixture-new', {id: 'fixture-new'}]]);
-                setup._addFound();
-                equal(at('fixture-new').enabled, false);
-                setup.providers.splice(setup.providers.indexOf(at('fixture-new')), 1);
-                equal(await setup.load(), true);
+                // Not even when plugins were installed. Each is saved once it is edited.
+                const find = (...ids) => {
+                    setup.manifests = new Map(ids.map(id => [id, {id}]));
+                    setup._listFound();
+                };
+                const text = () => new TextDecoder().decode(GLib.file_get_contents(file)[1]);
+                find('fixture-new', 'fixture-other');
+                const [found, other] = [at('fixture-new'), at('fixture-other')];
+                equal([found.enabled, other.enabled], [false, false]);
                 setup.assign(at('claude'), 'region', '');
-                equal(new TextDecoder().decode(GLib.file_get_contents(file)[1]), commented);
+                setup.assign(found, 'region', '');
+                setup.assignSetting(found, 'profile', '');
+                equal(text(), commented);
+                setup.setEnabled(at('claude'), true);
+                equal([saved('claude').enabled, saved('fixture-new')], [true, undefined]);
+                // The row's provider is the one that is edited, also when the file changed meanwhile.
+                edit(next => { next.refreshSec = 77; });
+                setup.setEnabled(found, true);
+                equal([at('fixture-new') === found, saved('fixture-new').enabled, saved('fixture-other')], [true, true, undefined]);
+                // An account in its tab needs it.
+                setup.add({id: 'fixture-other', instanceId: 'fixture-second', tabParent: 'fixture-other', enabled: true});
+                equal([saved('fixture-other').enabled, saved('fixture-second').tabParent], [false, 'fixture-other']);
+                // One that is gone is listed only while it is saved.
+                find('fixture-gone');
+                assert(at('fixture-gone') && at('fixture-new'));
+                find('fixture-late');
+                equal([at('fixture-gone'), at('fixture-new') === found], [undefined, true]);
+                prefs.set_string('usagestat-plugin-dir', GLib.get_tmp_dir());
+                try {
+                    setup.changeCli();
+                    equal(at('fixture-late'), undefined);
+                } finally {
+                    prefs.set_string('usagestat-plugin-dir', '');
+                }
+                setup.setEnabled(at('claude'), false);
+                equal([saved('fixture-gone'), saved('fixture-late')], [undefined, undefined]);
+                await wait(() => setup.manifests.size === 2);
                 Gio.File.new_for_path(file).delete(null);
                 setup.assign(at('claude'), 'region', '');
                 // It was removed, so its accounts and keys do not come back.
@@ -497,6 +526,13 @@ app.connect('activate', () => {
             equal(await ran(), false);
             page.setup.add(command);
             equal(await ran(), true);
+            // Nor when another CLI is chosen while the saved one is read.
+            const {_settings} = sources;
+            const late = sources._run(command).then(() => '', error => error.message);
+            sources._settings = {get_string: () => '/another/usagestat'};
+            assert((await late).includes('meanwhile'));
+            sources._settings = _settings;
+            assert(!Gio.File.new_for_path(mark).query_exists(null), 'The command of the previous CLI ran');
             page.setup.setEnabled(command, false);
             equal(await ran(), false);
             page.setup.remove('fixture-command');

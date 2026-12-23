@@ -270,6 +270,9 @@ export function addTable(table, path) {
 export function assignPath(table, path, value) {
     let parent = table;
     for (const key of path.slice(0, -1)) {
+        // Only a header can continue the last table of a list.
+        if (Array.isArray(parent[key]))
+            throw new SyntaxError(`${key} already has a value`);
         parent = tableAt(parent, [key]);
         // `a.b = 1` makes `a` a table as a header would, but may be followed by `a.c = 2`.
         if (written.get(parent) === 'header')

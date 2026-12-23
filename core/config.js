@@ -223,6 +223,8 @@ export function parseConfigToml(text) {
         const isKnown = kind === 'providers' || kind === 'otherKeys' && KNOWN_KEYS.includes(name);
         if (!isKnown)
             others[kind] += raw;
+        if (name && (table || target === document) && !lines.has(name))
+            lines.set(name, line);
         if (problem)
             fail(line, problem);
         try {
@@ -237,8 +239,6 @@ export function parseConfigToml(text) {
         } catch ({message}) {
             fail(line, message);
         }
-        if (isKnown && name && !lines.has(name))
-            lines.set(name, line);
     }
 
     const {refreshSec = 60, pluginDirs = [], providers = []} = document;
@@ -270,17 +270,21 @@ const KNOWN_KEYS = ['refreshSec', 'pluginDirs', 'providers'];
 const isListOf = (value, isItem) => Array.isArray(value) && value.every(isItem);
 
 /** A value that the CLI would not accept either, and that saving would lose or change. */
-function providerProblem({id, enabled = true, hidden = false, settings = {}}) {
+function providerProblem({id, enabled = true, hidden = false, settings = {}, ...fields}) {
     if (typeof id !== 'string' || !id.trim())
         return 'A provider has no id';
     if (typeof enabled !== 'boolean' || typeof hidden !== 'boolean')
         return `enabled and hidden of ${id} must be true or false`;
+    const wrong = TEXT_KEYS.find(key => fields[key] !== undefined && typeof fields[key] !== 'string');
+    if (wrong)
+        return `${wrong} of ${id} is not text in quotes`;
     return isTable(settings) ? null : `settings of ${id} is not a table`;
 }
 
 // The order in which they are written. The others follow.
-const PROVIDER_KEYS = ['id', 'instanceId', 'tabParent', 'displayName', 'source', 'customCommand', 'iconPath',
-    'apiKey', 'cookieHeader', 'region', 'workspaceId', 'loginUrl', 'enabled', 'hidden', 'settings'];
+const TEXT_KEYS = ['instanceId', 'tabParent', 'displayName', 'source', 'customCommand', 'iconPath',
+    'apiKey', 'cookieHeader', 'region', 'workspaceId', 'loginUrl'];
+const PROVIDER_KEYS = ['id', ...TEXT_KEYS, 'enabled', 'hidden', 'settings'];
 
 function formatProvider(provider) {
     const {id, enabled, hidden, settings, ...fields} = provider;
