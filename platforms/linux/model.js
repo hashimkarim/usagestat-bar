@@ -113,8 +113,6 @@ export class Model {
         this.closed = false;
         this.hub = new HubSource(settings, received => {
             this.reload();
-            // The first reading of another hub or of a provider that was away crosses nothing.
-            for (const key of this.previousThreshold.keys()) if (!this.usage.has(key)) this.previousThreshold.delete(key);
             for (const entry of received || []) {
                 this.rememberWindows(entry.key, entry.snapshot);
                 if (!entry.stale && !entry.snapshot.resetWindows.length) this.checkThreshold(hubProvider(entry), entry.snapshot);
@@ -155,6 +153,8 @@ export class Model {
             const entries = this.source === 'hub' ? this.hub.entries() : [];
             this.providers = entries.map(hubProvider);
             this.usage = new Map(entries.map(entry => [entry.key, entry.snapshot]));
+            // The first reading of another hub or of an entry that was away crosses nothing.
+            for (const key of this.previousThreshold.keys()) if (!this.usage.has(key)) this.previousThreshold.delete(key);
             this.chooseActive();
             return;
         }

@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import {fillPreferencesWindow} from '../../prefs/window.js';
+import {ProvidersPage} from '../../prefs/providersPage.js';
 import {SourceChecks, SourceStatus} from '../../prefs/sourceChecks.js';
 import {WebSession} from '../../prefs/webSession.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
@@ -296,15 +297,24 @@ app.connect('activate', () => {
                     equal(saved('cursor').displayName, name, `${act}`);
                 }
                 // A file that cannot be read is not replaced.
-                const unreadable = new Uint8Array([0x23, 0xff, 0x0a]);
-                GLib.file_set_contents(file, unreadable);
-                setup.assign(at('claude'), 'region', 'eu');
-                equal([...GLib.file_get_contents(file)[1]], [...unreadable]);
+                const encoder = new TextEncoder();
+                for (const [unreadable, reason] of [
+                    [new Uint8Array([0x23, 0xff, 0x0a]), 'config.toml'],
+                    [encoder.encode('[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"\n'), 'Line 3'],
+                ]) {
+                    GLib.file_set_contents(file, unreadable);
+                    for (const act of [() => setup.assign(at('claude'), 'region', 'eu'), () => new ProvidersPage(prefs).close()]) {
+                        act();
+                        equal([...GLib.file_get_contents(file)[1]], [...unreadable]);
+                    }
+                    assert(page.description.includes(reason), page.description);
+                }
             } finally {
                 GLib.file_set_contents(file, original);
                 setup.assign(at('codex'), 'region', '');
                 page.render();
             }
+            equal(page.description || '', '');
             checks.push('an edit keeps what others saved while the window was open');
         }
         {

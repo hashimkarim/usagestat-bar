@@ -62,15 +62,19 @@ export function loadConfig(binary = '') {
     return config;
 }
 
-/** The configuration as it is saved now, or null when there is none. Fails when it cannot be read. */
+/** The configuration as it is saved now, or null when there is none. Fails when it cannot be read in full. */
 export function savedConfig(binary = '') {
+    let config;
     try {
-        return readConfig(configPath(binary));
+        config = readConfig(configPath(binary));
     } catch (error) {
         if (isNotFound(error))
             return null;
         throw error;
     }
+    if (config.error)
+        throw new Error(config.error);
+    return config;
 }
 
 export function saveConfig(config, binary = '') {

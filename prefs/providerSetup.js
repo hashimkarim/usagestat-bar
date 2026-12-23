@@ -14,11 +14,13 @@ const isEnabled = provider => provider.enabled !== false;
 export class ProviderSetup {
     /**
      * `manifestsChanged` is called when the CLI has said something new about its
-     * providers, `updated` when an edit found changes that others had saved.
+     * providers, `updated` when an edit found changes that others had saved, and
+     * `saved` after every edit, with the reason when it could not be saved.
      */
-    constructor(settings, cancellable, {manifestsChanged, updated}) {
+    constructor(settings, cancellable, {manifestsChanged, updated, saved}) {
         this._manifestsChanged = manifestsChanged;
         this._updated = updated;
+        this._saved = saved;
         this._settings = settings;
         this._cancellable = cancellable;
         this._binary = settingsBinary(settings);
@@ -78,11 +80,12 @@ export class ProviderSetup {
         try {
             isUpdated = this._takeOver();
         } catch (error) {
-            console.error(`UsageStat Bar: the configuration was not saved: ${error.message}`);
+            this._saved(`${configPath(this._binary)}: ${error.message}`);
             return change();
         }
         const result = change();
         this.save();
+        this._saved(null);
         if (isUpdated)
             this._updated();
         return result;

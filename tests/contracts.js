@@ -86,6 +86,9 @@ test('each account of a provider is asked for with its own credentials', async (
         GLib.file_set_contents(configFile, formatConfigToml({providers: changed}));
         await rejects(ask, /changed meanwhile/);
     }
+    const command = {id: 'zai', source: 'custom', customCommand: 'echo {}', enabled: true};
+    GLib.file_set_contents(configFile, formatConfigToml({providers: [{...command, enabled: false}]}));
+    await rejects(() => fetchProviderUsage(command, null, {configFile}), /changed meanwhile/);
     GLib.file_set_contents(configFile, '[[providers]]\nid = "codex"\n');
     await rejects(() => fetchProviderUsage({id: 'zai', enabled: true}, null,
         {cliPath: `${root}/tests/fixtures/account-cli`, configFile}), /changed meanwhile/);
@@ -275,9 +278,25 @@ test('every way to write a configuration value is understood', () => {
     equal(valueOf('"""\none\n"two" \\\n   three"""'), 'one\n"two" three');
     equal(valueOf("'''\nC:\\new'''"), 'C:\\new');
     equal(valueOf('"line\nbreak"'), 'line\nbreak');
-    equal([valueOf('-2.5'), valueOf('[]'), valueOf('{}'), valueOf('auto')], [-2.5, [], {}, 'auto']);
+    equal([valueOf('-2.5'), valueOf('[]'), valueOf('{}')], [-2.5, [], {}]);
     // A line that cannot be read does not take the next ones with it.
     equal(provider('x = [1'), {id: 'after'});
+    for (const [text, error] of [
+        ['refreshSec = 5\n\n[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"', /Line 5 /],
+        ['[[providers]]\nsource = auto', /Line 2 /],
+        ['[[providers]]\nid = "codex"\nid = "claude"', /id is there twice/],
+        ['[[providers]]\nsettings = 1\nsettings.a = 2', /settings is not a table/],
+        ['[providers.settings]\na = 1', /comes before it/],
+        ['[hub\nport = 1', /Line 1 /],
+    ])
+        assert(error.test(parseConfigToml(text).error), `${text}: ${parseConfigToml(text).error}`);
+    // Numbers and dates keep their type.
+    const values = ['5', '-2.5', '1.0', '1_000', '1e-3', '6.02E+23', '0x1f', '0o17', '0b11', '+7', '-inf', 'nan',
+        '9007199254740993', '2026-12-23', '2026-12-23T01:02:03.5+01:00', '2026-12-23 01:02:03Z', '07:30:00'];
+    const lines = values.map((value, i) => `settings.v${String(i).padStart(2, '0')} = ${value}`);
+    const saved = formatConfigToml(parseConfigToml(`refreshSec = 1_000\n[[providers]]\nid = "codex"\n${lines.join('\n')}\n`));
+    assert(saved.includes(lines.join('\n')), saved);
+    assert(saved.startsWith('refreshSec = 1000\n'), saved);
     equal(parseConfigToml('providers = [{id = "codex", enabled = false}]').providers, [{id: 'codex', enabled: false}]);
     parseConfigToml('[[providers]]\n__proto__.polluted = 1');
     equal({}.polluted, undefined);

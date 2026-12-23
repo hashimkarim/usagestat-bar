@@ -112,6 +112,10 @@ passed('entries can be hidden here, and saving pins keeps the other source');
     };
     equal([await read(10, []), await read(80, [codex.key]), await read(80, [])], [0, 0, 0]);
     equal([await read(10, []), await read(80, [])], [0, 1]);
+    // Also when nothing was read while it was hidden.
+    await read(10, []);
+    prefs.set_strv('hub-hidden-entries', [codex.key]);
+    equal(await read(80, []), 1);
     await read(before[0], []);
 }
 passed('an entry that is shown again alerts only for what it crosses from then on');

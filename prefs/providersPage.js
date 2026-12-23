@@ -44,6 +44,11 @@ class UsageStatProvidersPage extends ProviderListPage {
         this.setup = new ProviderSetup(settings, this.cancellable, {
             manifestsChanged: () => this._form.update(),
             updated: () => this._redrawSoon(),
+            saved: problem => {
+                this.description = problem
+                    ? _('Changes are not saved, because the configuration cannot be read. %s').format(problem)
+                    : '';
+            },
         });
         this._checks = new SourceChecks(settings, this.cancellable);
         this.onClose(() => this._checks.stopAllWaiting());

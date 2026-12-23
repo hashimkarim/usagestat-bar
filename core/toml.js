@@ -2,6 +2,26 @@
 
 const ESCAPES = {b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\x1b', '"': '"', '\\': '\\'};
 const BARE_KEY = /^[A-Za-z0-9_-]+$/;
+const DATE_OR_NUMBER = /\d{4}-\d\d-\d\d(?:[Tt ]\d\d:[\d:.]+(?:[Zz]|[+-]\d\d:\d\d)?)?|\d\d:[\d:.]+|[+-]?(?:\d[\w.]*(?:[+-]\d[\d_]*)?|inf|nan)/y;
+
+/** A number or date that JavaScript would write in another way, such as `1.0` or `0x1f`. */
+class TomlLiteral {
+    constructor(text) {
+        this._text = text;
+    }
+
+    toString() {
+        return this._text;
+    }
+
+    toJSON() {
+        return this._text;
+    }
+
+    valueOf() {
+        return Number(this._text.replaceAll('_', ''));
+    }
+}
 
 class TomlReader {
     constructor(text) {
@@ -12,13 +32,14 @@ class TomlReader {
     /**
      * Every line that says something, as {raw, table} for a table header and
      * {raw, path, value} for a key. `raw` is its text with the comments above it.
-     * A line that is not valid TOML and the end of the file only have `raw`.
+     * A line that is not valid TOML has `error` instead, and the end of the file only `raw`.
      */
     * statements() {
         while (this._at < this._text.length) {
             const start = this._at;
             this._skip(/[\s]+|#.*/y);
             const line = this._at;
+            const number = this._text.slice(0, line).split('\n').length;
             let statement = {};
             try {
                 if (line < this._text.length)
@@ -27,7 +48,7 @@ class TomlReader {
                 if (this._at < this._text.length)
                     this._expect('\n');
             } catch {
-                statement = {};
+                statement = {error: `Line ${number} is not valid TOML`};
                 this._at = line;
                 this._take(/.*\n?/y);
             }
@@ -74,10 +95,11 @@ class TomlReader {
             });
             return table;
         }
-        const word = this._need(/[^\s,\]}#]+/y);
-        if (word === 'true' || word === 'false')
+        const word = this._take(/true|false/y);
+        if (word)
             return word === 'true';
-        return /^[+-]?\d+(\.\d+)?$/.test(word) ? Number(word) : word;
+        const literal = this._need(DATE_OR_NUMBER);
+        return String(Number(literal)) === literal ? Number(literal) : new TomlLiteral(literal);
     }
 
     _list(open, close, readItem) {
@@ -144,18 +166,24 @@ class TomlReader {
 
 export const tomlStatements = text => new TomlReader(text).statements();
 
-/** The table at a path inside another one, created when it is missing. */
+/** The table at a path inside another one, created when it is missing. In a list it is the last one. */
 export function tableAt(table, path) {
     for (const key of path) {
-        if (!Object.hasOwn(table, key) || table[key] === null || typeof table[key] !== 'object')
+        if (!Object.hasOwn(table, key))
             setKey(table, key, {});
-        table = table[key];
+        table = Array.isArray(table[key]) ? table[key].at(-1) : table[key];
+        if (table === null || typeof table !== 'object')
+            throw new SyntaxError(`${key} is not a table`);
     }
     return table;
 }
 
+/** Fails when the key already has a value. */
 export function assignPath(table, path, value) {
-    setKey(tableAt(table, path.slice(0, -1)), path.at(-1), value);
+    const parent = tableAt(table, path.slice(0, -1));
+    if (Object.hasOwn(parent, path.at(-1)))
+        throw new SyntaxError(`${path.join('.')} is there twice`);
+    setKey(parent, path.at(-1), value);
 }
 
 // A plain assignment to `__proto__` would change the object's prototype.
@@ -172,7 +200,7 @@ const quote = value => `"${String(value)
 const formatKey = key => BARE_KEY.test(key) ? key : quote(key);
 
 function formatValue(value) {
-    if (typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value))
+    if (typeof value === 'boolean' || typeof value === 'number' || value instanceof TomlLiteral)
         return String(value);
     if (Array.isArray(value))
         return `[${value.map(formatValue).join(', ')}]`;

@@ -193,23 +193,29 @@ function providerAlias(id) {
 
 /**
  * Reads what the bar uses. The rest belongs to the CLI, such as its hooks and
- * budgets, and is kept as text in `otherKeys` and `otherTables`.
+ * budgets, and is kept as text in `otherKeys` and `otherTables`. `error` says
+ * what could not be read; saving would lose that.
  */
 export function parseConfigToml(text) {
     const config = {refreshSec: 60, pluginDirs: [], providers: []};
     const others = {otherKeys: '', otherTables: ''};
     let kind = 'otherKeys';
-    let target = null;
+    let target = {};
 
-    for (const {raw, table, path, value} of tomlStatements(text)) {
-        if (table) {
-            const isProvider = table.path[0] === 'providers';
-            kind = isProvider ? 'providers' : 'otherTables';
-            target = isProvider ? providerTable(config.providers, table) : null;
-        }
-        if (target) {
-            if (path)
-                assignPath(target, path, value);
+    for (const {raw, table, path, value, error} of tomlStatements(text)) {
+        if (error)
+            config.error ??= error;
+        if (table)
+            kind = table.path[0] === 'providers' ? 'providers' : 'otherTables';
+        if (kind === 'providers') {
+            try {
+                if (table)
+                    target = providerTable(config.providers, table);
+                else if (path)
+                    assignPath(target, path, value);
+            } catch ({message}) {
+                config.error ??= message;
+            }
             continue;
         }
         const key = kind === 'otherKeys' && path?.length === 1 ? path[0] : null;
@@ -234,7 +240,9 @@ export function parseConfigToml(text) {
 function providerTable(providers, {path: [, ...path], isList}) {
     if (isList && !path.length)
         providers.push({});
-    const provider = providers.at(-1) ?? {};
+    if (!providers.length)
+        throw new SyntaxError('A table of a provider comes before it');
+    const provider = providers.at(-1);
     if (!isList || !path.length)
         return tableAt(provider, path);
     const parent = tableAt(provider, path.slice(0, -1));
@@ -250,15 +258,15 @@ const PROVIDER_KEYS = ['id', 'instanceId', 'tabParent', 'displayName', 'source',
 function formatProvider(provider) {
     const {id, enabled, hidden, settings, ...fields} = provider;
     const isFilled = value => value !== undefined && value !== null && String(value).trim();
-    const optional = keys => keys.filter(key => isFilled(fields[key]))
-        .map(key => formatAssignment([key], fields[key]));
+    const isUnknown = key => !PROVIDER_KEYS.includes(key) && fields[key] !== undefined && fields[key] !== null;
+    const assignments = keys => keys.map(key => formatAssignment([key], fields[key]));
     return [
         '[[providers]]',
         formatAssignment(['id'], id),
-        ...optional(PROVIDER_KEYS),
+        ...assignments(PROVIDER_KEYS.filter(key => isFilled(fields[key]))),
         formatAssignment(['enabled'], enabled !== false),
         ...hidden ? [formatAssignment(['hidden'], true)] : [],
-        ...optional(Object.keys(fields).filter(key => !PROVIDER_KEYS.includes(key))),
+        ...assignments(Object.keys(fields).filter(isUnknown)),
         ...Object.entries(settings && typeof settings === 'object' ? settings : {})
             .filter(([, value]) => value !== undefined && value !== null)
             .sort(([a], [b]) => a < b ? -1 : 1)

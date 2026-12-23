@@ -157,6 +157,8 @@ export class UsageStore {
             return;
         const entries = this.hub.entries();
         this.usage = new Map(entries.map(({key, snapshot}) => [key, snapshot]));
+        // The first reading of another hub or of an entry that was away crosses nothing.
+        this.alerts.keepOnly(this.usage);
         this._setProviders(entries.map(hubProvider));
     }
 
@@ -334,8 +336,6 @@ export class UsageStore {
         if (this.source !== 'hub')
             return;
         this.updateHubEntries();
-        // The first reading of another hub or of a provider that was away crosses nothing.
-        this.alerts.keepOnly(this.usage);
         for (const {key, displayName, stale, snapshot} of received ?? []) {
             this._rememberWindows(key, snapshot);
             if (!stale && !snapshot.resetWindows.length)
