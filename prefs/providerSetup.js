@@ -10,6 +10,12 @@ export const isCustom = provider =>
 
 const isEnabled = provider => provider.enabled !== false;
 
+/** Puts the enabled providers first. */
+function textToSave(config) {
+    config.providers.sort((a, b) => isEnabled(b) - isEnabled(a));
+    return formatConfigToml(config);
+}
+
 /** The local configuration, together with what the installed CLI knows about each provider. */
 export class ProviderSetup {
     /**
@@ -45,14 +51,13 @@ export class ProviderSetup {
 
     _load() {
         this.config = loadConfig(this._binary);
-        /** What the file said when it was last read or written here. Null when it is gone. */
-        this._known = formatConfigToml(this.config);
+        /** What the file said when it was last read or written here. */
+        this._known = textToSave(this.config);
     }
 
     /** Writes the file only when it would say something else, because comments are lost. */
     save() {
-        this.providers.sort((a, b) => isEnabled(b) - isEnabled(a));
-        const text = formatConfigToml(this.config);
+        const text = textToSave(this.config);
         if (text === this._known)
             return;
         saveConfig(this.config, this._binary);
@@ -62,15 +67,14 @@ export class ProviderSetup {
     /**
      * Takes over what others saved since, such as the CLI's dashboard or an
      * editor. Rows keep their provider objects. Returns whether there was any.
+     * Without a file it starts over, as when the window opens.
      */
     _takeOver() {
-        const saved = savedConfig(this._binary);
-        const text = saved && formatConfigToml(saved);
+        const saved = savedConfig(this._binary) ?? loadConfig(this._binary);
+        const text = textToSave(saved);
         if (text === this._known)
             return false;
         this._known = text;
-        if (!saved)
-            return false;
         const current = new Map(this.providers.map(provider => [providerKey(provider), provider]));
         const providers = saved.providers.map(provider => {
             const kept = current.get(providerKey(provider)) ?? {};

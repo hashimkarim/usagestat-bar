@@ -23,6 +23,10 @@ class TomlLiteral {
     }
 }
 
+// How a table was written while reading: 'inline', after a 'header' or as the first part
+// of 'keys'. A second header may not add to any of them.
+const written = new WeakMap();
+
 class TomlReader {
     constructor(text) {
         this._text = text;
@@ -30,29 +34,30 @@ class TomlReader {
     }
 
     /**
-     * Every line that says something, as {raw, table} for a table header and
-     * {raw, path, value} for a key. `raw` is its text with the comments above it.
-     * A line that is not valid TOML has `error` instead, and the end of the file only `raw`.
+     * Every line that says something, as {raw, line, table} for a table header and
+     * {raw, line, path, value} for a key. `raw` is its text with the comments above
+     * it, `line` its number. A line that is not valid TOML has `error` instead, and
+     * the end of the file neither.
      */
     * statements() {
         while (this._at < this._text.length) {
             const start = this._at;
             this._skip(/[\s]+|#.*/y);
-            const line = this._at;
-            const number = this._text.slice(0, line).split('\n').length;
+            const from = this._at;
+            const line = this._text.slice(0, from).split('\n').length;
             let statement = {};
             try {
-                if (line < this._text.length)
+                if (from < this._text.length)
                     statement = this._peek('[') ? this._header() : this._assignment();
                 this._skip(/[ \t\r]+|#.*/y);
                 if (this._at < this._text.length)
                     this._expect('\n');
             } catch {
-                statement = {error: `Line ${number} is not valid TOML`};
-                this._at = line;
+                statement = {error: 'This is not valid TOML'};
+                this._at = from;
                 this._take(/.*\n?/y);
             }
-            yield {raw: this._text.slice(start, this._at), ...statement};
+            yield {raw: this._text.slice(start, this._at), line, ...statement};
         }
     }
 
@@ -85,14 +90,18 @@ class TomlReader {
     _value() {
         if (this._peek('"') || this._peek("'"))
             return this._string();
-        if (this._peek('['))
-            return this._list('[', ']', () => this._value());
+        if (this._peek('[')) {
+            const list = this._list('[', ']', () => this._value());
+            written.set(list, 'inline');
+            return list;
+        }
         if (this._peek('{')) {
             const table = {};
             this._list('{', '}', () => {
                 const {path, value} = this._assignment();
                 assignPath(table, path, value);
             });
+            written.set(table, 'inline');
             return table;
         }
         const word = this._take(/true|false/y);
@@ -119,16 +128,18 @@ class TomlReader {
     }
 
     _string() {
-        const literal = this._take(/'''\n?([^]*?'{0,2})'''/y) ?? this._take(/'([^'\n]*)'/y);
+        const literal = this._take(/'''(?:\r?\n)?([^]*?'{0,2})'''/y) ?? this._take(/'([^'\n]*)'/y);
         if (literal !== null)
             return literal;
-        // Also accepts line breaks between single quotation marks, which earlier versions wrote.
-        const text = this._take(/"""\n?((?:[^\\]|\\[^])*?"{0,2})"""/y) ?? this._need(/"((?:[^"\\]|\\[^])*)"/y);
-        return text.replace(/\\(?:u([\da-fA-F]{4})|U([\da-fA-F]{8})|([ \t]*\n\s*)|([^]))/g,
-            (_match, short, long, lineBreak, char) => {
-                if (short || long)
-                    return String.fromCodePoint(parseInt(short || long, 16));
-                return lineBreak ? '' : ESCAPES[char] ?? char;
+        const text = this._take(/"""(?:\r?\n)?((?:[^\\]|\\[^])*?"{0,2})"""/y) ?? this._need(/"((?:[^"\\\n]|\\.)*)"/y);
+        return text.replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([ \t\r]*\n\s*)|([^]))/g,
+            (_match, byte, short, long, lineBreak, char) => {
+                const code = byte || short || long;
+                if (code)
+                    return String.fromCodePoint(parseInt(code, 16));
+                if (!lineBreak && !Object.hasOwn(ESCAPES, char))
+                    throw new SyntaxError(`Unknown escape \\${char}`);
+                return lineBreak ? '' : ESCAPES[char];
             });
     }
 
@@ -166,21 +177,53 @@ class TomlReader {
 
 export const tomlStatements = text => new TomlReader(text).statements();
 
+export const isTable = value => value !== null && typeof value === 'object'
+    && !Array.isArray(value) && !(value instanceof TomlLiteral);
+
 /** The table at a path inside another one, created when it is missing. In a list it is the last one. */
 export function tableAt(table, path) {
     for (const key of path) {
         if (!Object.hasOwn(table, key))
             setKey(table, key, {});
-        table = Array.isArray(table[key]) ? table[key].at(-1) : table[key];
-        if (table === null || typeof table !== 'object')
-            throw new SyntaxError(`${key} is not a table`);
+        const found = table[key];
+        if (typeof found !== 'object' || found instanceof TomlLiteral || written.get(found) === 'inline')
+            throw new SyntaxError(`${key} already has a value`);
+        table = Array.isArray(found) ? found.at(-1) : found;
     }
     return table;
 }
 
+/** The table that a header `[a.b]` starts. Fails when it is there twice. */
+export function startTable(table, path) {
+    const started = tableAt(table, path);
+    if (written.has(started))
+        throw new SyntaxError(`${path.join('.')} is there twice`);
+    written.set(started, 'header');
+    return started;
+}
+
+/** The new table that a header `[[a.b]]` adds to a list. */
+export function addTable(table, path) {
+    const parent = tableAt(table, path.slice(0, -1));
+    const name = path.at(-1);
+    if (!Object.hasOwn(parent, name))
+        setKey(parent, name, []);
+    if (!Array.isArray(parent[name]) || written.has(parent[name]))
+        throw new SyntaxError(`${name} already has a value`);
+    parent[name].push({});
+    return parent[name].at(-1);
+}
+
 /** Fails when the key already has a value. */
 export function assignPath(table, path, value) {
-    const parent = tableAt(table, path.slice(0, -1));
+    let parent = table;
+    for (const key of path.slice(0, -1)) {
+        parent = tableAt(parent, [key]);
+        // `a.b = 1` makes `a` a table as a header would, but may be followed by `a.c = 2`.
+        if (written.get(parent) === 'header')
+            throw new SyntaxError(`${key} is there twice`);
+        written.set(parent, 'keys');
+    }
     if (Object.hasOwn(parent, path.at(-1)))
         throw new SyntaxError(`${path.join('.')} is there twice`);
     setKey(parent, path.at(-1), value);

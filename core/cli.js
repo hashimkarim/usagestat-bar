@@ -110,9 +110,9 @@ export async function fetchProviderUsage(provider, cancellable, options = {}) {
     const pluginDir = (options.pluginDir ?? '').trim();
     const providerId = providerBaseId(provider);
     if (provider?.customCommand || provider?.custom === true || provider?.source === 'custom') {
-        // It may have been disabled while this request waited.
+        // It may have been disabled or removed while this request waited.
         if (configFile)
-            await accountRequest(provider, configFile, cancellable);
+            accountConfig(await readText(configFile, cancellable), provider);
         return fetchCustomCommandUsage(provider, cancellable);
     }
 

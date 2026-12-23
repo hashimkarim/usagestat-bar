@@ -306,7 +306,7 @@ app.connect('activate', () => {
                 setup.setEnabled(at('claude'), true);
                 equal([saved('claude').enabled, saved('claude').hidden], [true, undefined]);
                 // Without a change nothing is written, so comments stay.
-                const commented = `# Mine\n${new TextDecoder().decode(GLib.file_get_contents(file)[1])}`;
+                const commented = '# Mine\n[[providers]]\nid = "claude"\nenabled = false\n\n[[providers]]\nid = "codex"\n';
                 GLib.file_set_contents(file, commented);
                 new ProvidersPage(prefs).close();
                 equal(await setup.load(), true);
@@ -314,12 +314,13 @@ app.connect('activate', () => {
                 equal(new TextDecoder().decode(GLib.file_get_contents(file)[1]), commented);
                 Gio.File.new_for_path(file).delete(null);
                 setup.assign(at('claude'), 'region', '');
-                equal(saved('claude').displayName, 'Edited here');
+                // It was removed, so its accounts and keys do not come back.
+                equal([saved('claude').displayName, saved('codex').apiKey, saved('claude').enabled], [undefined, undefined, false]);
                 // A file that cannot be read is not replaced.
                 const encoder = new TextEncoder();
                 for (const [unreadable, reason] of [
                     [new Uint8Array([0x23, 0xff, 0x0a]), 'config.toml'],
-                    [encoder.encode('[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"\n'), 'Line 3'],
+                    [encoder.encode('[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"\n'), 'Line 3:'],
                 ]) {
                     GLib.file_set_contents(file, unreadable);
                     for (const act of [() => setup.assign(at('claude'), 'region', 'eu'), () => new ProvidersPage(prefs).close()]) {

@@ -89,6 +89,7 @@ test('each account of a provider is asked for with its own credentials', async (
     const command = {id: 'zai', source: 'custom', customCommand: 'echo {}', enabled: true};
     GLib.file_set_contents(configFile, formatConfigToml({providers: [{...command, enabled: false}]}));
     await rejects(() => fetchProviderUsage(command, null, {configFile}), /changed meanwhile/);
+    await rejects(() => fetchProviderUsage(command, null, {configFile: `${configFile}.gone`}), /No such file/);
     GLib.file_set_contents(configFile, '[[providers]]\nid = "codex"\n');
     await rejects(() => fetchProviderUsage({id: 'zai', enabled: true}, null,
         {cliPath: `${root}/tests/fixtures/account-cli`, configFile}), /changed meanwhile/);
@@ -258,9 +259,9 @@ test('saving keeps what the configuration says for the CLI alone', () => {
         '[hub]\nport = 8_080\nname = \'C:\\hub\'\n\n# Per month\n[[budgets]]\nlimit = 5.0',
     ];
     const text = `${kept[0]}\nrefreshSec = 5\n${kept[1]}\n[[providers]]\nid = 'codex'\nquota.daily = 3\n`
-        + `settings = { profile = "work", "odd key" = [1, 2,] }\n\n[providers.settings.nested]\ndeep = true\n${kept[2]}\n`;
+        + `settings.profile = "work"\nsettings."odd key" = [1, 2,]\nlimits = { day = { tokens = 5 } }\n\n[providers.settings.nested]\ndeep = true\n${kept[2]}\n`;
     const config = parseConfigToml(text);
-    equal(config.providers, [{id: 'codex', quota: {daily: 3},
+    equal(config.providers, [{id: 'codex', quota: {daily: 3}, limits: {day: {tokens: 5}},
         settings: {profile: 'work', 'odd key': [1, 2], nested: {deep: true}}}]);
     const saved = formatConfigToml(config);
     for (const part of kept)
@@ -277,19 +278,32 @@ test('every way to write a configuration value is understood', () => {
     equal(valueOf('"a\\u00e9\\t\\"b\\"" # note'), 'a\u00e9\t"b"');
     equal(valueOf('"""\none\n"two" \\\n   three"""'), 'one\n"two" three');
     equal(valueOf("'''\nC:\\new'''"), 'C:\\new');
-    equal(valueOf('"line\nbreak"'), 'line\nbreak');
     equal([valueOf('-2.5'), valueOf('[]'), valueOf('{}')], [-2.5, [], {}]);
     // A line that cannot be read does not take the next ones with it.
     equal(provider('x = [1'), {id: 'after'});
     for (const [text, error] of [
-        ['refreshSec = 5\n\n[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"', /Line 5 /],
-        ['[[providers]]\nsource = auto', /Line 2 /],
-        ['[[providers]]\nid = "codex"\nid = "claude"', /id is there twice/],
-        ['[[providers]]\nsettings = 1\nsettings.a = 2', /settings is not a table/],
+        ['refreshSec = 5\n\n[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"', /Line 5:/],
+        ['[[providers]]\nx = "open\ny = "# more"', /Line 2:/],
+        ['[[providers]]\nsource = auto', /Line 2:/],
+        ['[[providers]]\nid = "codex"\nid = "claude"', /Line 3: id is there twice/],
+        ['[[providers]]\nsettings = 1', /Line 2: settings is not a table/],
+        ['[[providers]]\nsettings.x = 1.0\n[providers.settings.x]\ny = 2', /Line 3: x already has a value/],
+        ['[[providers]]\nsettings = {a = 1}\n[providers.settings]\nb = 2', /Line 3: settings already has a value/],
+        ['[[providers]]\nsettings.a = 1\n[providers.settings]\nb = 2', /Line 3: settings is there twice/],
+        ['[[providers]]\n[providers.settings]\na = 1\n[providers.settings]\nb = 2', /Line 4: settings is there twice/],
+        ['[[providers]]\nmodels = []\n[[providers.models]]\nb = 2', /Line 3: models already has a value/],
+        ['[[providers]]\nid = "codex"\n[providers]\nid = "x"', /Line 3: providers is a list/],
+        ['refreshSec = 1\nrefreshSec = 2', /Line 2: refreshSec is there twice/],
+        ['[[providers]]\npath = "C:\\work"', /Line 2/],
+        ['[[providers]]\npath = "\\u12"', /Line 2/],
         ['[providers.settings]\na = 1', /comes before it/],
-        ['[hub\nport = 1', /Line 1 /],
+        ['[hub\nport = 1', /Line 1:/],
     ])
         assert(error.test(parseConfigToml(text).error), `${text}: ${parseConfigToml(text).error}`);
+    equal([valueOf('"a\\x41\\e"'), valueOf('"C:\\\\work"'), valueOf('"\"\"\r\nfoo\r\nbar\"\"\"')], ['aA\x1b', 'C:\\work', 'foo\r\nbar']);
+    const nested = parseConfigToml('[[providers]]\nsettings.a = 1\nsettings.b = 2\n[providers.settings.c]\nd = 3\n'
+        + '[[providers.models]]\nid = "x"\n[[providers.models]]\nid = "y"');
+    equal([nested.error, nested.providers], [undefined, [{settings: {a: 1, b: 2, c: {d: 3}}, models: [{id: 'x'}, {id: 'y'}]}]]);
     // Numbers and dates keep their type.
     const values = ['5', '-2.5', '1.0', '1_000', '1e-3', '6.02E+23', '0x1f', '0o17', '0b11', '+7', '-inf', 'nan',
         '9007199254740993', '2026-12-23', '2026-12-23T01:02:03.5+01:00', '2026-12-23 01:02:03Z', '07:30:00'];

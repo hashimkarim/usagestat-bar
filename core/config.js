@@ -1,5 +1,5 @@
 import GLib from 'gi://GLib';
-import {assignPath, formatAssignment, tableAt, tomlStatements} from './toml.js';
+import {addTable, assignPath, formatAssignment, isTable, startTable, tomlStatements} from './toml.js';
 
 export const PROVIDERS = [
     ['codex', 'Codex'],
@@ -202,9 +202,14 @@ export function parseConfigToml(text) {
     let kind = 'otherKeys';
     let target = {};
 
-    for (const {raw, table, path, value, error} of tomlStatements(text)) {
+    const seen = new Set();
+
+    for (const {raw, line, table, path, value, error} of tomlStatements(text)) {
+        const fail = reason => {
+            config.error ??= `Line ${line}: ${reason}`;
+        };
         if (error)
-            config.error ??= error;
+            fail(error);
         if (table)
             kind = table.path[0] === 'providers' ? 'providers' : 'otherTables';
         if (kind === 'providers') {
@@ -213,12 +218,17 @@ export function parseConfigToml(text) {
                     target = providerTable(config.providers, table);
                 else if (path)
                     assignPath(target, path, value);
+                if (target.settings !== undefined && !isTable(target.settings))
+                    throw new SyntaxError('settings is not a table');
             } catch ({message}) {
-                config.error ??= message;
+                fail(message);
             }
             continue;
         }
         const key = kind === 'otherKeys' && path?.length === 1 ? path[0] : null;
+        if (key && seen.has(key))
+            fail(`${key} is there twice`);
+        seen.add(key);
         if (key === 'refreshSec')
             config.refreshSec = Number(value);
         else if (key === 'pluginDirs' && Array.isArray(value))
@@ -243,12 +253,12 @@ function providerTable(providers, {path: [, ...path], isList}) {
     if (!providers.length)
         throw new SyntaxError('A table of a provider comes before it');
     const provider = providers.at(-1);
-    if (!isList || !path.length)
-        return tableAt(provider, path);
-    const parent = tableAt(provider, path.slice(0, -1));
-    const list = parent[path.at(-1)] ??= [];
-    list.push({});
-    return list.at(-1);
+    if (!path.length) {
+        if (!isList)
+            throw new SyntaxError('providers is a list');
+        return provider;
+    }
+    return isList ? addTable(provider, path) : startTable(provider, path);
 }
 
 // The order in which they are written. The others follow.
@@ -257,7 +267,7 @@ const PROVIDER_KEYS = ['id', 'instanceId', 'tabParent', 'displayName', 'source',
 
 function formatProvider(provider) {
     const {id, enabled, hidden, settings, ...fields} = provider;
-    const isFilled = value => value !== undefined && value !== null && String(value).trim();
+    const isFilled = value => typeof value === 'string' ? value.trim() : value !== undefined && value !== null;
     const isUnknown = key => !PROVIDER_KEYS.includes(key) && fields[key] !== undefined && fields[key] !== null;
     const assignments = keys => keys.map(key => formatAssignment([key], fields[key]));
     return [
