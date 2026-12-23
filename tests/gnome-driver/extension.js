@@ -316,6 +316,13 @@ export default class BaselineDriver extends Extension {
                 store.usage = new Map();
                 app._indicator.update();
                 equal(shown(), [false, false]);
+                // A failed command says so. The other accounts wait for the CLI.
+                store.errors = new Map([['codex:fixture-work', 'Exit 1']]);
+                app._indicator.update();
+                equal(popup().includes('Exit 1'), false);
+                store.provider('codex:fixture-work').customCommand = 'false';
+                app._indicator.update();
+                equal(popup().includes('Exit 1'), true);
                 // Only the provider got another source, so only its reading was dropped.
                 store._binary = _binary;
                 store.errors = new Map();
@@ -323,6 +330,7 @@ export default class BaselineDriver extends Extension {
                 app._indicator.update();
                 equal([popup().includes('No usage fetched yet.'), ...shown()], [true, true, true]);
             } finally {
+                delete store.provider('codex:fixture-work').customCommand;
                 Object.assign(store, {usage, errors, _binary});
                 app._indicator.update();
             }

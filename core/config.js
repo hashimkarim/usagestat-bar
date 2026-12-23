@@ -167,13 +167,13 @@ export function readsTheSame(provider, other) {
 
 /**
  * The configuration `text` with only this account as it is saved now, or null
- * when its provider has no other. Fails when the account was removed or replaced.
+ * when its provider has no other. Fails when the account was removed, replaced or disabled.
  */
 export function accountConfig(text, provider) {
     const config = parseConfig(text);
     const accounts = config.providers.filter(other => providerBaseId(other) === providerBaseId(provider));
     const saved = accounts.find(other => providerKey(other) === providerKey(provider));
-    if (!readsTheSame(provider, saved))
+    if (!readsTheSame(provider, saved) || !isInUse(saved, config.providers))
         throw new Error(`${providerDisplayName(provider)} was changed meanwhile. Refresh to read it again.`);
     return accounts.length > 1 ? formatConfigToml({...config, providers: [saved]}) : null;
 }

@@ -358,6 +358,13 @@ app.connect('activate', () => {
             // Drawing the rows again keeps what was typed, and it can still be confirmed.
             await page.reload();
             equal([text(), typed.customCommand, saved(), confirm().visible], ['echo', 'echo {}', 'echo {}', true]);
+            // A rescan of the same folder checks every source again.
+            const checked = () => [...page._checks._checks.values()];
+            const [earlier] = checked();
+            await page.reload();
+            assert(checked().includes(earlier));
+            await page.reload({isRescan: true});
+            assert(!checked().includes(earlier), 'An earlier result stayed');
             confirm().emit('clicked');
             equal([typed.customCommand, saved(), confirm().visible], ['echo', 'echo', false]);
             entry(provider(page, 'fixture-typed'), 'CLI command', 'echo []').emit('activate');

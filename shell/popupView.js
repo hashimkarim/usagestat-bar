@@ -8,6 +8,7 @@ import {httpsUrl} from '../hub/address.js';
 import {nextRefreshText, updatedText} from './format.js';
 import {ProviderSection} from './providerSection.js';
 import {stateColor} from './snapshots.js';
+import {isExternalCommand} from './usageStore.js';
 import {column, dot, fillWidth, iconButton, label, separator, wrappedLabel} from './widgets.js';
 
 const {CENTER} = Clutter.ActorAlign;
@@ -170,7 +171,8 @@ export class PopupView {
             const message = this._message(_('usagestat CLI not found'),
                 _('Install usagestat, add it to PATH, or set USAGESTAT_CLI before GNOME Shell starts.'));
             // Custom commands work without it.
-            return [...message, ...this._accounts(key => usage.has(key))];
+            return [...message, ...this._accounts((key, account) =>
+                usage.has(key) || errors.has(key) && isExternalCommand(account))];
         }
         const section = new ProviderSection(this, active);
         if (section.isWaiting)
@@ -181,7 +183,7 @@ export class PopupView {
     /** The other accounts in the open tab. Each has its own credentials, so one can fail alone. */
     _accounts(isShown = () => true) {
         return this.store.accountsOf(this.store.activeId)
-            .filter(account => isShown(providerKey(account)))
+            .filter(account => isShown(providerKey(account), account))
             .map(account => new ProviderSection(this, account))
             .flatMap(account => [separator(), ...account.isWaiting ? account.waitingInTab() : account.actors()]);
     }

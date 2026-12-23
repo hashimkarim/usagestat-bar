@@ -74,12 +74,13 @@ class UsageStatProvidersPage extends ProviderListPage {
         this.reload();
     }
 
-    /** Asks the CLI again which providers it has. */
-    async reload() {
-        if (this.setup.changeCli()) {
+    /** Asks the CLI again which providers it has. Those in the same folder can work since a rescan. */
+    async reload({isRescan = false} = {}) {
+        const isAnother = this.setup.changeCli();
+        if (isAnother || isRescan)
             this._checks.forgetAll();
+        if (isAnother)
             this.render(this.expandedKey);
-        }
         if (await this.setup.load())
             this.render(this.expandedKey);
     }

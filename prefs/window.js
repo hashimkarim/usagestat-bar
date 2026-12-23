@@ -14,7 +14,7 @@ function sourcePages(source, settings, host) {
     if (source === 'setup')
         return [];
     const providers = source === 'hub' ? new HubProvidersPage(settings) : new ProvidersPage(settings);
-    const behaviour = new BehaviourPage(settings, host, () => providers.reload());
+    const behaviour = new BehaviourPage(settings, host, () => providers.reload({isRescan: true}));
     const pages = [behaviour, new AppearancePage(settings, host), ...host.extraPages, providers];
     return source === 'local' ? [...pages, new ToolsPage(settings)] : pages;
 }

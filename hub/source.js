@@ -147,7 +147,7 @@ export class HubSource {
             return;
         // An answer for the old connection must not arrive after this.
         this._cancel();
-        if (hub?.id !== this.document?.hub.id)
+        if (!hub || hub.id !== this.document?.hub.id)
             this._dropReplacedHub();
         this._scheduleRefresh();
     }

@@ -9,7 +9,8 @@ import {hasLocalConfig, loadConfig, watchConfig} from './localConfig.js';
 import {ThresholdAlerts} from './thresholdAlerts.js';
 import {windowLabels} from './usageWindows.js';
 
-const isExternalCommand = provider => provider.customCommand || provider.custom || provider.source === 'custom';
+/** Whether a provider works without the CLI. */
+export const isExternalCommand = provider => provider.customCommand || provider.custom || provider.source === 'custom';
 
 /**
  * The enabled providers and their latest usage, from the local CLI or a hub.
@@ -240,8 +241,10 @@ export class UsageStore {
             return null;
         this._binary = setup.binary;
         // The same provider can be another account in the configuration of another CLI.
-        if (setup.origin !== this._origin)
+        if (setup.origin !== this._origin) {
+            this.manifests = new Map();
             this._clearReadings();
+        }
         this._origin = setup.origin;
         const previous = this.providers;
         this._setProviders(setup.providers);

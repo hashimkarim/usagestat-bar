@@ -75,6 +75,20 @@ test('each account of a provider is asked for with its own credentials', async (
     await rejects(ask, /changed meanwhile/);
     GLib.file_set_contents(configFile, formatConfigToml({providers: providers.slice(1)}));
     await rejects(ask, /changed meanwhile/);
+    // Neither one that was disabled, also with its tab, nor the only account of a provider.
+    save({...first, enabled: false});
+    await rejects(ask, /changed meanwhile/);
+    save({...first, tabParent: 'zai'});
+    equal((await ask()).usage.primary.usedPercent, 11);
+    for (const change of [{enabled: false}, {hidden: true}]) {
+        const [, other, tab] = providers;
+        const changed = [{...first, tabParent: 'zai'}, other, {...tab, ...change}];
+        GLib.file_set_contents(configFile, formatConfigToml({providers: changed}));
+        await rejects(ask, /changed meanwhile/);
+    }
+    GLib.file_set_contents(configFile, '[[providers]]\nid = "codex"\n');
+    await rejects(() => fetchProviderUsage({id: 'zai', enabled: true}, null,
+        {cliPath: `${root}/tests/fixtures/account-cli`, configFile}), /changed meanwhile/);
 });
 test('an account in the tab of a disabled provider is not used but stays saved', () => {
     const tab = {id: 'codex', enabled: true};
