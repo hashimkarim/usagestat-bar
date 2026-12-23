@@ -101,21 +101,22 @@ export class HubSource {
     }
 
     async _load(cancellable) {
-        let received = null, warning = '';
+        let isNew = false, warning = '';
         try {
             await this._watch.ready;
             const hub = await loadHub();
             if (cancellable.is_cancelled())
                 return;
+            const isReplaced = connectionKey(hub) !== this._connection && hub?.id !== this.document?.hub.id;
             this._connection = connectionKey(hub);
-            if (this.document && hub?.id !== this.document.hub.id)
+            if (isReplaced && (this.document || this.warning))
                 this._dropReplacedHub();
             const document = await fetchHub(hub, cancellable);
             if (cancellable.is_cancelled())
                 return;
             this.document = document;
             this.receivedAt = new Date().toISOString();
-            received = this.entries();
+            isNew = true;
             await this._cache(document);
         } catch (error) {
             warning = error.message;
@@ -125,7 +126,7 @@ export class HubSource {
         this.warning = warning;
         this.finishedAt = new Date();
         this._pending = null;
-        this._notify(received);
+        this._notify(isNew ? this.entries() : null);
     }
 
     /** Only the preferences read the cache, so a full disk must not hide the reading. */

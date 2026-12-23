@@ -403,6 +403,19 @@ export default class BaselineDriver extends Extension {
                 write(original.replace('source = "api"', 'source = "custom"\ncustomCommand = "echo newer"'));
                 await this._until(() => store.provider(work)?.customCommand === 'echo newer', 'the newer command');
                 equal([...store.usage.keys()], ['codex']);
+                // An account goes with the provider whose tab it is in.
+                write(original.replace('id = "codex"\nenabled = true', 'id = "codex"\nenabled = false'));
+                await this._until(() => !store.provider('codex'), 'the disabled provider');
+                equal([store.provider(work), store.usage.size], [null, 0]);
+                write(original);
+                await this._until(() => store.provider(work) && !store.loading, 'the enabled provider');
+                await app._indicator.refresh();
+                equal(store.usage.size, 3);
+                const running = store._cancellable;
+                write(`pluginDirs = ["/usr/share/other-plugins"]\n${original}`);
+                await this._until(() => running.is_cancelled(), 'the plugins of another folder');
+                equal([store.usage.size, store.alerts._reached.size], [0, 0]);
+                await this._until(() => store.usage.size === 3 && !store.loading, 'usage from the other plugins');
             } finally {
                 write(original);
                 await this._until(() => store.provider(work)?.source === 'api' && store.provider('claude'), 'the usual configuration');

@@ -2,7 +2,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {fetchProviderUsage, fetchProviderManifests, normalizeBackendSnapshot} from '../../core/cli.js';
 import {findAiUsage, loadConfig, selectedSource} from '../../core/localSetup.js';
-import {configPath, enabledProviders, providerKey, providerDisplayName, readsTheSame} from '../../core/config.js';
+import {configOrigin, configPath, enabledProviders, providerKey, providerDisplayName, readsTheSame} from '../../core/config.js';
 import {HubSource} from '../../hub/source.js';
 import {hubProvider} from '../../hub/store.js';
 import {hubNotes} from '../../hub/readings.js';
@@ -159,12 +159,18 @@ export class Model {
         }
         const binary = findAiUsage(this.settings.get_string('usagestat-cli-path')) || '';
         const configFile = configPath(binary);
+        const config = loadConfig(binary);
+        const origin = configOrigin(configFile, config);
         // The same provider can be another account in the configuration of another CLI.
-        if (configFile !== this.configFile)
-            for (const map of [this.usage, this.errors, this.previousThreshold]) map.clear();
+        if (origin !== this.origin) {
+            this.cancellable.cancel();
+            this.pendingRefresh = true;
+            for (const map of [this.usage, this.errors, this.previousThreshold, this.manifests]) map.clear();
+        }
+        this.origin = origin;
         this.configFile = configFile;
         const previous = this.providers || [];
-        this.providers = enabledProviders(loadConfig(binary));
+        this.providers = enabledProviders(config);
         for (const provider of previous) {
             if (this.isCurrent(provider)) continue;
             for (const map of [this.usage, this.errors, this.previousThreshold]) map.delete(providerKey(provider));
@@ -219,10 +225,10 @@ export class Model {
             return done;
         }
         if (this.loading) { this.pendingRefresh = true; return; }
+        this.reload();
         this.pendingRefresh = false;
         this.cancellable = new Gio.Cancellable();
         const cancellable = this.cancellable;
-        this.reload();
         this.loading = true;
         this.emit();
         const options = {cliPath: this.settings.get_string('usagestat-cli-path'),

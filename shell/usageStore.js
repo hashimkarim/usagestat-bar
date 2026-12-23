@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import {fetchProviderManifests, fetchProviderUsage, locateUsagestat} from '../core/cli.js';
 import {
-    configPath, enabledProviders, providerBaseId, providerDisplayName, providerKey, readsTheSame, usageSource,
+    configOrigin, configPath, enabledProviders, providerBaseId, providerDisplayName, providerKey, readsTheSame, usageSource,
 } from '../core/config.js';
 import {HubSource} from '../hub/source.js';
 import {hubProvider} from '../hub/store.js';
@@ -28,7 +28,8 @@ export class UsageStore {
         /** Null until `start` has looked for it. */
         this._hasLocalConfig = null;
         this._binary = null;
-        this._configFile = null;
+        /** The configuration and the plugin folders it names. */
+        this._origin = null;
         this.hub = new HubSource(settings, received => this._hubChanged(received));
         this._stopWatching = watchConfig(() => this._configChanged());
         this.activeId = null;
@@ -202,13 +203,18 @@ export class UsageStore {
         if (this._lifetime.is_cancelled())
             return;
         await this.syncSource();
+        const origin = this._origin;
         await this.reloadProviders();
+        // A running refresh may still use the previous plugins.
+        if (origin !== null && origin !== this._origin)
+            await this.restart();
     }
 
     async _readSetup(cancellable) {
         const binary = await locateUsagestat(this._settings.get_string('usagestat-cli-path'), cancellable);
         const config = await loadConfig(binary ?? '', cancellable);
-        return {binary, configFile: configPath(binary ?? ''), providers: enabledProviders(config)};
+        const configFile = configPath(binary ?? '');
+        return {binary, configFile, origin: configOrigin(configFile, config), providers: enabledProviders(config)};
     }
 
     /**
@@ -234,9 +240,9 @@ export class UsageStore {
             return null;
         this._binary = setup.binary;
         // The same provider can be another account in the configuration of another CLI.
-        if (setup.configFile !== this._configFile)
+        if (setup.origin !== this._origin)
             this._clearReadings();
-        this._configFile = setup.configFile;
+        this._origin = setup.origin;
         const previous = this.providers;
         this._setProviders(setup.providers);
         this._forgetReplaced(previous);

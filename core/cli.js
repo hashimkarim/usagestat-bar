@@ -89,14 +89,15 @@ export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS 
  * as input, because credentials do not belong in another file.
  */
 export async function accountRequest(provider, configFile, cancellable) {
-    let input = null;
+    let text;
     try {
-        input = accountConfig(await readText(configFile, cancellable), provider);
-    } catch (error) {
-        // The CLI says itself what is wrong with its configuration.
+        text = await readText(configFile, cancellable);
+    } catch {
         cancellable?.set_error_if_cancelled();
-        console.debug(`UsageStat Bar: ${error.message}`);
+        // The CLI says itself what is wrong with its configuration.
+        return {configFile, input: null};
     }
+    const input = accountConfig(text, provider);
     return {configFile: input === null ? configFile : '/dev/stdin', input};
 }
 

@@ -63,6 +63,27 @@ test('each account of a provider is asked for with its own credentials', async (
         answers.push(primary.usedPercent);
     }
     equal(answers, [11, 22, 33]);
+    // A request that waited its turn uses what is saved by then.
+    const [first] = providers;
+    const save = changed => GLib.file_set_contents(configFile, formatConfigToml({providers: [changed, ...providers.slice(1)]}));
+    const ask = () => fetchProviderUsage(first, null, {cliPath: `${root}/tests/fixtures/account-cli`, configFile});
+    save({...first, apiKey: '44'});
+    equal((await ask()).usage.primary.usedPercent, 44);
+    save({...first, source: 'web'});
+    await rejects(ask, /changed meanwhile/);
+    save({...first, instanceId: 'openrouter:other'});
+    await rejects(ask, /changed meanwhile/);
+});
+test('an account in the tab of a disabled provider is not used but stays saved', () => {
+    const tab = {id: 'codex', enabled: true};
+    const child = {id: 'codex', instanceId: 'codex:work', tabParent: 'codex', enabled: true};
+    const keys = providers => enabledProviders({providers}).map(provider => provider.instanceId ?? provider.id);
+    equal(keys([tab, child]), ['codex', 'codex:work']);
+    for (const change of [{enabled: false}, {enabled: false, hidden: true}]) {
+        const config = {providers: [{...tab, ...change}, child]};
+        equal(keys(config.providers), []);
+        equal(ensureProviderShape(config).providers.find(({instanceId}) => instanceId).enabled, true);
+    }
 });
 test('cost is presented once, with today/yesterday/period totals', async () => {
     const summary = (await usage()).usage.costSummary;

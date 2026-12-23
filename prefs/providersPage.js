@@ -1,7 +1,7 @@
 import Adw from 'gi://Adw?version=1';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
-import {makeProviderInstanceId, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
+import {isInUse, makeProviderInstanceId, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
 import {addSourceRow} from './addSourceRow.js';
 import {_} from './i18n.js';
 import {ProviderListPage} from './providerListPage.js';
@@ -14,8 +14,8 @@ import {boxedList, buttonRow, dragHandle, entryRow, makeDraggable, textButton} f
 
 const byName = (a, b) => providerDisplayName(a).localeCompare(providerDisplayName(b));
 
-function statusText(provider) {
-    if (provider.enabled === false)
+function statusText(provider, providers) {
+    if (!isInUse(provider, providers))
         return _('Disabled');
     return isCustom(provider)
         ? _('Enabled, custom CLI source')
@@ -162,7 +162,7 @@ class UsageStatProvidersPage extends ProviderListPage {
         row.add_row(name.row);
         const rows = new SourceRows(this.setup, provider, status, session);
         for (const child of rows.build(() => {
-            row.subtitle = statusText(provider);
+            row.subtitle = statusText(provider, this.setup.providers);
         }))
             row.add_row(child);
 
@@ -187,7 +187,7 @@ class UsageStatProvidersPage extends ProviderListPage {
         const key = providerKey(provider);
         const isEnabled = provider.enabled !== false;
         const parts = this._sourceRow(provider, {
-            subtitle: statusText(provider),
+            subtitle: statusText(provider, this.setup.providers),
             expanded: expandedKey ? expandedKey === key : isEnabled && providerBaseId(provider) === 'codex',
         });
         const {row, listRow} = parts;
@@ -240,7 +240,7 @@ class UsageStatProvidersPage extends ProviderListPage {
     }
 
     _childRow(provider) {
-        const parts = this._sourceRow(provider, {subtitle: statusText(provider)});
+        const parts = this._sourceRow(provider, {subtitle: statusText(provider, this.setup.providers)});
         this._makeDraggable(parts);
         parts.row.add_row(this._ownAppearanceRow(provider));
         parts.row.add_row(this._deleteRow(provider, _('Delete from tab'),

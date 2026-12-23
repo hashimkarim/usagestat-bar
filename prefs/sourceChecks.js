@@ -2,7 +2,7 @@
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {accountRequest} from '../core/cli.js';
-import {configPath, providerBaseId, providerKey} from '../core/config.js';
+import {configPath, isInUse, providerBaseId, providerKey} from '../core/config.js';
 import {runChecked, settingsBinary, usagestatArgv} from './command.js';
 import {_} from './i18n.js';
 import {isCustom} from './providerSetup.js';
@@ -144,6 +144,10 @@ export class SourceStatus {
         this._check();
     }
 
+    get _isInUse() {
+        return isInUse(this._provider, this._page.setup.providers);
+    }
+
     recheck() {
         this._checks.stopWaiting(this._provider);
         this._checks.forget(this._provider);
@@ -152,14 +156,14 @@ export class SourceStatus {
 
     /** Checks again when typing stops. */
     edited() {
-        if (this._provider.enabled === false)
+        if (!this._isInUse)
             return;
         this._show('waiting', _('Waiting for edits...'));
         this._checks.afterTyping(this._provider, () => this.recheck());
     }
 
     async _check() {
-        if (this._provider.enabled === false) {
+        if (!this._isInUse) {
             this._show('waiting', _('Disabled'));
             return;
         }
@@ -168,7 +172,7 @@ export class SourceStatus {
         const {state, message} = await this._checks.result(this._provider);
         // Once the source is edited or its row is drawn again, another check takes over.
         const isShown = !this._page.closed && this.box.get_root() !== null;
-        if (!isShown || this._provider.enabled === false || checked !== fingerprint(this._provider))
+        if (!isShown || !this._isInUse || checked !== fingerprint(this._provider))
             return;
         this._show(state, message);
         if (state === 'failed')

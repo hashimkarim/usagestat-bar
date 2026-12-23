@@ -120,6 +120,29 @@ test('another CLI or plugin folder with the same configuration drops the reading
         prefs.reset('usagestat-plugin-dir');
     }
 });
+test('another plugin folder in the configuration replaces the readings and the running refresh', async () => {
+    const saved = loadConfig();
+    const model = new Model(prefs);
+    const until = async (condition, what) => {
+        for (let tries = 0; !condition(); tries++) {
+            assert(tries < 400, `Timed out: ${what}`);
+            await new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 25, () => { resolve(); return GLib.SOURCE_REMOVE; }));
+        }
+    };
+    try {
+        model.usage.set('codex', {usage});
+        model.previousThreshold.set('codex', 'normal');
+        model.refresh();
+        const running = model.cancellable;
+        saveConfig({...saved, pluginDirs: ['/usr/share/other-plugins']});
+        model.reload();
+        equal([running.is_cancelled(), model.usage.size, model.previousThreshold.size], [true, 0, 0]);
+        await until(() => !model.loading && !model.pendingRefresh && model.usage.size === 3, 'the usage from the other plugins');
+    } finally {
+        model.close();
+        saveConfig(saved);
+    }
+});
 test('every bundled mark automatically becomes a Linux and Polybar default', () => {
     const model = new Model(prefs);
     const saved = prefs.get_string('provider-usage-settings');

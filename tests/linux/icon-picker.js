@@ -66,6 +66,18 @@ app.connect('activate', () => {
         await wait(() => page.setup.manifests.size === 2);
         const binary = row(window, 'Binary');
         binary.expanded = true;
+        const plugins = row(window, 'Plugin folder');
+        for (const [answer, message] of [['{}', 'Failed to parse output'], ['[]', 'No providers found'], ['null', 'Failed to parse output']]) {
+            const listing = `${GLib.get_tmp_dir()}/usagestat-list-${GLib.uuid_string_random()}`;
+            GLib.file_set_contents(listing, `#!/bin/sh\necho '${answer}'\n`);
+            GLib.chmod(listing, 0o700);
+            prefs.set_string('usagestat-cli-path', listing);
+            await wait(() => all(plugins).some(w => w instanceof Gtk.Label && w.label === message));
+            Gio.File.new_for_path(listing).delete(null);
+        }
+        prefs.set_string('usagestat-cli-path', fixture);
+        await wait(() => page.setup.manifests.size === 2);
+        checks.push('a plugin list that is not a list is told apart from an empty one');
         const replacement = `${GLib.get_tmp_dir()}/usagestat-refresh-${GLib.uuid_string_random()}`;
         const executable = Gio.File.new_for_path(replacement);
         const install = version => {
@@ -369,6 +381,18 @@ app.connect('activate', () => {
                 equal(await Promise.all(answers), accounts.map(account => account === withKey ? 'ok' : 'No API key'));
                 page.setup.assign(withKey, 'apiKey', '');
             }
+            const said = [];
+            const run = page._checks._run;
+            page._checks._run = async provider => { said.push(providerKey(provider)); return {state: 'ok', message: ''}; };
+            page._checks.forgetAll();
+            accounts[0].enabled = false;
+            const child = new SourceStatus({setup: page.setup, closed: false}, page._checks, accounts[1], {canHelpWith: () => false});
+            equal([said, child._dot.tooltip_text], [[], 'Disabled']);
+            accounts[0].enabled = true;
+            child.recheck();
+            equal(said, ['codex:fixture-work']);
+            page._checks._run = run;
+            page._checks.forgetAll();
             checks.push('an account is checked with its own credentials, not those of the first one');
         }
         const bundled = {id: 'fixture-bundled', enabled: false};

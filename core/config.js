@@ -48,6 +48,9 @@ export function configPath(binary = '') {
 /** The configurations of the stable and the development CLI. */
 export const localConfigPaths = () => [configPath(), configPath('usagestat-dev')];
 
+/** The files that decide what a provider ID stands for: another plugin folder can give it another meaning. */
+export const configOrigin = (configFile, {pluginDirs}) => JSON.stringify([configFile, ...pluginDirs]);
+
 /** Where usage comes from: 'hub', 'local', or 'setup' until someone chooses. */
 export function usageSource(settings, hasLocalConfig) {
     if (settings.get_string('usage-source') === 'hub')
@@ -120,8 +123,16 @@ export function ensureProviderShape(config) {
 /** Reads the text of a config file, filling in what it leaves out. */
 export const parseConfig = text => ensureProviderShape(parseConfigToml(text));
 
+/** Whether a provider is enabled. One in the tab of another also needs that one enabled. */
+export function isInUse(provider, providers) {
+    const isEnabled = ({enabled}) => enabled !== false;
+    return isEnabled(provider) && (!provider.tabParent
+        || providers.some(other => providerKey(other) === provider.tabParent && isEnabled(other)));
+}
+
 export function enabledProviders(config) {
-    return ensureProviderShape(config).providers.filter(provider => provider.enabled !== false);
+    const {providers} = ensureProviderShape(config);
+    return providers.filter(provider => isInUse(provider, providers));
 }
 
 export function providerBaseId(provider) {
@@ -150,13 +161,19 @@ export function readsTheSame(provider, other) {
         && (provider.customCommand || '') === (other.customCommand || '');
 }
 
-/** The configuration `text` with only this account, or null when its provider has no other. */
+/**
+ * The configuration `text` with only this account as it is saved now, or null
+ * when its provider has no other. Fails when the account was removed or replaced.
+ */
 export function accountConfig(text, provider) {
     const config = parseConfig(text);
-    const isSame = other => providerBaseId(other) === providerBaseId(provider);
-    return config.providers.filter(isSame).length > 1
-        ? formatConfigToml({...config, providers: [provider]})
-        : null;
+    const accounts = config.providers.filter(other => providerBaseId(other) === providerBaseId(provider));
+    if (accounts.length < 2)
+        return null;
+    const saved = accounts.find(other => providerKey(other) === providerKey(provider));
+    if (!readsTheSame(provider, saved))
+        throw new Error(`${providerDisplayName(provider)} was changed meanwhile. Refresh to read it again.`);
+    return formatConfigToml({...config, providers: [saved]});
 }
 
 export function makeProviderInstanceId(id) {

@@ -1,6 +1,6 @@
 // Browser sessions: signing in, importing cookies and explaining how to copy a request.
 import {runAsync} from '../core/cli.js';
-import {providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
+import {isInUse, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
 import {PROVIDER_DASHBOARD_URLS} from '../core/providerMetadata.js';
 import {firstLine, runChecked, usagestatArgv} from './command.js';
 import {_} from './i18n.js';
@@ -158,6 +158,6 @@ export class WebSession {
         if (!this.needsCurl || !/vercel|challenge/i.test(message) || this._page.explainedRequests.has(request))
             return;
         this._page.explainedRequests.add(request);
-        this.showCurlHelp(() => this._provider.enabled !== false && !this._isGone);
+        this.showCurlHelp(() => isInUse(this._provider, this._setup.providers) && !this._isGone);
     }
 }

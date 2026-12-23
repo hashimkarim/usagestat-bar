@@ -121,6 +121,33 @@ await until(() => view().emptyMessage === 'Hub unreachable', 'another hub');
 assert(!hub.tokens.includes('Bearer third') && !view().providers.length, 'Another hub kept the old numbers');
 passed('another hub replaces the view, and its token goes nowhere else');
 
+// An unreachable hub never answered; a refresh is the first to read the next pairing.
+model.hub._connectionChanged = () => {};
+hub.hold = true;
+await pair('second');
+model.refresh();
+await until(() => hub.held.length === 1, 'the reachable hub is asked');
+equal(view().emptyMessage, 'Waiting for the hub…');
+hub.release();
+await until(() => view().providers.length === 5, 'the reachable hub answers');
+delete model.hub._connectionChanged;
+passed('the warning of a replaced hub is gone before the new hub answers');
+
+// An entry hidden while an answer is being saved must not alert.
+const cache = model.hub._cache;
+const alertsBefore = notified.length;
+use(max.key, 10);
+hub.body.providers[0].snapshot.metrics[0].resetsAt = new Date(Date.now() + 3600000).toISOString();
+await model.refresh();
+use(max.key, 99);
+model.hub._cache = async () => prefs.set_strv('hub-hidden-entries', [max.key]);
+await model.refresh();
+equal([notified.length, view().providers.length], [alertsBefore, 4]);
+model.hub._cache = cache;
+prefs.reset('hub-hidden-entries');
+await model.refresh();
+passed('an entry hidden while an answer is saved raises no alert');
+
 const other = startHub();
 other.body.hub.id = 'cd'.repeat(16);
 const session = body => body.providers.find(p => p.key === max.key).snapshot.metrics[0];
