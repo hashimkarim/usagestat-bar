@@ -155,11 +155,14 @@ export class SourceRows {
             row.add_suffix(this._loginButton());
         row.add_suffix(iconButton('folder-download-symbolic', _('Import browser cookies'),
             () => this._session.importCookies(cookies => {
-                entry.text = cookies;
-                if (entry.get_root())
+                if (entry.get_root()) {
+                    entry.text = cookies;
                     this._status.recheck();
-                else
+                } else {
+                    // The rows were drawn again meanwhile.
+                    this._setup.assign(this._provider, 'cookieHeader', cookies);
                     this._session.redraw();
+                }
             }), ['suggested-action']));
         return row;
     }

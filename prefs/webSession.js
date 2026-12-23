@@ -62,13 +62,13 @@ export class WebSession {
             const argv = usagestatArgv(this._settings,
                 ['auth', 'import-cookies', '--provider', providerBaseId(this._provider), '--format', 'json']);
             const {stdout, stderr, status} = await runAsync(argv, this._page.cancellable);
+            // The provider may be gone after another CLI was chosen or it was deleted.
+            if (!this._setup.providers.includes(this._provider))
+                return;
             if (!stdout.trim())
                 throw new Error(stderr.trim() || _('No cookies were imported.'));
             const result = parseFirst(stdout);
             const cookies = result?.cookieHeader || result?.cookie_header;
-            // The provider may be gone after another CLI was chosen or it was deleted.
-            if (!this._setup.providers.includes(this._provider))
-                return;
             if (status === 0 && cookies)
                 imported(cookies);
             else if (status !== 0 && [result?.error, result?.error?.code].includes('SESSION_NOT_FOUND'))
