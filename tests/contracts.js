@@ -341,6 +341,7 @@ test('every way to write a configuration value is understood', () => {
         ['pluginDirs = ["/a", 1]', /Line 1: pluginDirs is not a list/],
         ['[[providers]]\nx = 2025-02-29', /Line 2:/],
         ['# a\rb', /Line 1: There is a control character/],
+        ['refreshSec = 5\n# b\n# c\x07\n\n[hub]\nport = 1', /Line 3: There is a control character/],
         ['[[providers]]\nid = "a\x07"', /Line 2: There is a control character/],
         ['[[providers]]\nx =\u00a01', /Line 2:/],
         ['[[providers]]\nx = 24:00:00', /Line 2:/],

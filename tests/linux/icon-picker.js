@@ -316,7 +316,8 @@ app.connect('activate', () => {
                     setup._listFound();
                 };
                 const text = () => new TextDecoder().decode(GLib.file_get_contents(file)[1]);
-                find('fixture-new', 'fixture-other');
+                find('fixture-new', 'fixture-other', 'z-ai');
+                equal(setup.providers.filter(p => providerKey(p) === 'zai').length, 1);
                 const [found, other] = [at('fixture-new'), at('fixture-other')];
                 equal([found.enabled, other.enabled], [false, false]);
                 setup.assign(at('claude'), 'region', '');

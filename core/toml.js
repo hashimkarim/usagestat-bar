@@ -65,14 +65,13 @@ class TomlReader {
      */
     * statements() {
         let line = 1;
-        const countLines = (from, to) => {
-            line += this._text.slice(from, to).split('\n').length - 1;
-        };
+        const linesIn = (from, to) => this._text.slice(from, to).split('\n').length - 1;
         while (this._at < this._text.length) {
             const start = this._at;
             this._skip(BLANK);
             const from = this._at;
-            countLines(start, from);
+            const firstLine = line;
+            line += linesIn(start, from);
             let statement = {};
             try {
                 if (from < this._text.length)
@@ -86,10 +85,11 @@ class TomlReader {
                 this._take(/[^\n]*\n?/y);
             }
             const raw = this._text.slice(start, this._at);
-            if (FORBIDDEN.test(raw))
-                statement = {error: 'There is a control character'};
+            const control = raw.search(FORBIDDEN);
+            if (control >= 0)
+                statement = {error: 'There is a control character', line: firstLine + linesIn(start, start + control)};
             yield {raw, line, ...statement};
-            countLines(from, this._at);
+            line += linesIn(from, this._at);
         }
     }
 

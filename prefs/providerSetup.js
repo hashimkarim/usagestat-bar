@@ -307,8 +307,8 @@ export class ProviderSetup {
             if (place >= 0 && this._isUntouched(provider))
                 this.providers.splice(place, 1);
         }
-        const known = new Set(this.providers.map(({id}) => id));
-        const found = [...this.manifests.keys()].filter(id => id && !known.has(id))
+        const known = new Set(this.providers.map(providerBaseId));
+        const found = [...this.manifests.keys()].filter(id => id && !known.has(providerBaseId(id)))
             .map(id => refill(current.get(id) ?? {}, foundProvider(id)));
         this.providers.push(...found);
         this._found = new Set(found);
