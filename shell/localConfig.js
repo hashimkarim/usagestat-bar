@@ -1,7 +1,7 @@
 // The configuration of the usagestat CLI, read without blocking the desktop.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {configPath, defaultConfig, formatConfigToml, localConfigPaths, parseConfig} from '../core/config.js';
+import {configPath, defaultConfig, formatConfigToml, localConfigPaths, parseConfig, startingFrom} from '../core/config.js';
 import {fileExists, isNotFound, readText, writeFile} from '../core/files.js';
 
 const {CHANGES_DONE_HINT, CREATED, MOVED_IN, RENAMED} = Gio.FileMonitorEvent;
@@ -11,7 +11,7 @@ const readConfig = async (path, cancellable) => parseConfig(await readText(path,
 // The development CLI starts from the stable one's configuration.
 async function initialConfig(path, cancellable) {
     try {
-        return path === configPath() ? defaultConfig() : await readConfig(configPath(), cancellable);
+        return path === configPath() ? defaultConfig() : startingFrom(await readConfig(configPath(), cancellable));
     } catch {
         return defaultConfig();
     }

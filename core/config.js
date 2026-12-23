@@ -1,4 +1,5 @@
 import GLib from 'gi://GLib';
+import {assignPath, formatAssignment, tableAt, tomlStatements} from './toml.js';
 
 export const PROVIDERS = [
     ['codex', 'Codex'],
@@ -68,6 +69,9 @@ export function defaultConfig() {
         })),
     };
 }
+
+/** What a new configuration takes over. The hooks and the hub of another CLI stay its own. */
+export const startingFrom = ({refreshSec, pluginDirs, providers}) => ({refreshSec, pluginDirs, providers});
 
 export function ensureProviderShape(config) {
     const next = (config && typeof config === 'object') ? {...config} : defaultConfig();
@@ -187,253 +191,87 @@ function providerAlias(id) {
     }[id] || id;
 }
 
+/**
+ * Reads what the bar uses. The rest belongs to the CLI, such as its hooks and
+ * budgets, and is kept as text in `otherKeys` and `otherTables`.
+ */
 export function parseConfigToml(text) {
     const config = {refreshSec: 60, pluginDirs: [], providers: []};
-    let currentProvider = null;
+    const others = {otherKeys: '', otherTables: ''};
+    let kind = 'otherKeys';
+    let target = null;
 
-    for (const rawLine of logicalTomlLines(text)) {
-        const line = stripTomlComment(rawLine).trim();
-        if (!line)
-            continue;
-        if (line === '[[providers]]') {
-            currentProvider = {};
-            config.providers.push(currentProvider);
+    for (const {raw, table, path, value} of tomlStatements(text)) {
+        if (table) {
+            const isProvider = table.path[0] === 'providers';
+            kind = isProvider ? 'providers' : 'otherTables';
+            target = isProvider ? providerTable(config.providers, table) : null;
+        }
+        if (target) {
+            if (path)
+                assignPath(target, path, value);
             continue;
         }
-
-        const match = line.match(/^([A-Za-z0-9_.-]+)\s*=\s*(.+)$/);
-        if (!match)
-            continue;
-
-        const [, key, rawValue] = match;
-        const value = parseTomlValue(rawValue.trim());
-        if (currentProvider)
-            assignTomlKey(currentProvider, key, value);
-        else if (key === 'refreshSec')
+        const key = kind === 'otherKeys' && path?.length === 1 ? path[0] : null;
+        if (key === 'refreshSec')
             config.refreshSec = Number(value);
         else if (key === 'pluginDirs' && Array.isArray(value))
             config.pluginDirs = value;
+        else if (key === 'providers' && Array.isArray(value))
+            config.providers.push(...value);
+        else
+            others[kind] += raw;
     }
 
+    for (const [name, kept] of Object.entries(others)) {
+        if (kept.trim())
+            config[name] = kept.trim();
+    }
     return config;
 }
 
-function stripTomlComment(line) {
-    let quoted = false;
-    let escaped = false;
-    for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        if (escaped) {
-            escaped = false;
-            continue;
-        }
-        if (char === '\\') {
-            escaped = true;
-            continue;
-        }
-        if (char === '"')
-            quoted = !quoted;
-        if (char === '#' && !quoted)
-            return line.slice(0, i);
-    }
-    return line;
+/** Where the keys below `[[providers]]` or a table inside it, such as `[providers.settings]`, belong. */
+function providerTable(providers, {path: [, ...path], isList}) {
+    if (isList && !path.length)
+        providers.push({});
+    const provider = providers.at(-1) ?? {};
+    if (!isList || !path.length)
+        return tableAt(provider, path);
+    const parent = tableAt(provider, path.slice(0, -1));
+    const list = parent[path.at(-1)] ??= [];
+    list.push({});
+    return list.at(-1);
 }
 
-function assignTomlKey(target, key, value) {
-    const parts = key.split('.');
-    let current = target;
-    for (const part of parts.slice(0, -1)) {
-        if (!current[part] || typeof current[part] !== 'object')
-            current[part] = {};
-        current = current[part];
-    }
-    current[parts[parts.length - 1]] = value;
-}
+// The order in which they are written. The others follow.
+const PROVIDER_KEYS = ['id', 'instanceId', 'tabParent', 'displayName', 'source', 'customCommand', 'iconPath',
+    'apiKey', 'cookieHeader', 'region', 'workspaceId', 'loginUrl', 'enabled', 'hidden', 'settings'];
 
-function logicalTomlLines(text) {
-    const lines = [];
-    let pending = null;
-
-    for (const rawLine of text.split('\n')) {
-        if (pending !== null) {
-            pending += `\n${rawLine}`;
-            if (tomlQuotedValueClosed(pending)) {
-                lines.push(pending);
-                pending = null;
-            }
-            continue;
-        }
-
-        const trimmed = rawLine.trim();
-        const match = trimmed.match(/^([A-Za-z0-9_.-]+)\s*=\s*(.+)$/);
-        if (match && match[2].startsWith('"') && !tomlQuotedValueClosed(trimmed))
-            pending = rawLine;
-        else
-            lines.push(rawLine);
-    }
-
-    if (pending !== null)
-        lines.push(pending);
-
-    return lines;
-}
-
-function tomlQuotedValueClosed(line) {
-    const match = line.trim().match(/^([A-Za-z0-9_.-]+)\s*=\s*(.*)$/s);
-    if (!match)
-        return true;
-    const value = match[2];
-    if (!value.startsWith('"'))
-        return true;
-
-    let escaped = false;
-    for (let i = 1; i < value.length; i++) {
-        const char = value[i];
-        if (escaped) {
-            escaped = false;
-            continue;
-        }
-        if (char === '\\') {
-            escaped = true;
-            continue;
-        }
-        if (char === '"')
-            return true;
-    }
-    return false;
-}
-
-function parseTomlValue(value) {
-    if (value === 'true')
-        return true;
-    if (value === 'false')
-        return false;
-    if (/^-?\d+(\.\d+)?$/.test(value))
-        return Number(value);
-    if (value.startsWith('"') && value.endsWith('"'))
-        return parseTomlString(value.slice(1, -1));
-    if (value.startsWith('[') && value.endsWith(']')) {
-        return splitTomlArray(value.slice(1, -1))
-            .filter(part => part.trim())
-            .map(part => parseTomlValue(part.trim()));
-    }
-    return value;
-}
-
-function splitTomlArray(text) {
-    const parts = [];
-    let start = 0;
-    let quoted = false;
-    let escaped = false;
-    let depth = 0;
-    for (let i = 0; i < text.length; i++) {
-        const char = text[i];
-        if (escaped) {
-            escaped = false;
-            continue;
-        }
-        if (quoted && char === '\\') {
-            escaped = true;
-            continue;
-        }
-        if (char === '"')
-            quoted = !quoted;
-        if (quoted)
-            continue;
-        if (char === '[')
-            depth++;
-        else if (char === ']')
-            depth--;
-        else if (char === ',' && depth === 0) {
-            parts.push(text.slice(start, i));
-            start = i + 1;
-        }
-    }
-    parts.push(text.slice(start));
-    return parts;
+function formatProvider(provider) {
+    const {id, enabled, hidden, settings, ...fields} = provider;
+    const isFilled = value => value !== undefined && value !== null && String(value).trim();
+    const optional = keys => keys.filter(key => isFilled(fields[key]))
+        .map(key => formatAssignment([key], fields[key]));
+    return [
+        '[[providers]]',
+        formatAssignment(['id'], id),
+        ...optional(PROVIDER_KEYS),
+        formatAssignment(['enabled'], enabled !== false),
+        ...hidden ? [formatAssignment(['hidden'], true)] : [],
+        ...optional(Object.keys(fields).filter(key => !PROVIDER_KEYS.includes(key))),
+        ...Object.entries(settings && typeof settings === 'object' ? settings : {})
+            .filter(([, value]) => value !== undefined && value !== null)
+            .sort(([a], [b]) => a < b ? -1 : 1)
+            .map(([key, value]) => formatAssignment(['settings', key], value)),
+    ].join('\n');
 }
 
 export function formatConfigToml(config) {
-    const normalized = ensureProviderShape(config);
-    const lines = [
-        `refreshSec = ${normalized.refreshSec}`,
-        '',
-    ];
-
-    if (normalized.pluginDirs.length) {
-        lines.splice(1, 0, `pluginDirs = [${normalized.pluginDirs.map(quoteTomlString).join(', ')}]`);
-        lines.splice(2, 0, '');
-    }
-
-    for (const provider of normalized.providers) {
-        lines.push('[[providers]]');
-        lines.push(`id = ${quoteTomlString(provider.id)}`);
-        for (const key of ['instanceId', 'tabParent', 'displayName', 'source', 'customCommand', 'iconPath', 'apiKey', 'cookieHeader', 'region', 'workspaceId', 'loginUrl']) {
-            if (provider[key] !== undefined && provider[key] !== null && String(provider[key]).trim())
-                lines.push(`${key} = ${formatTomlValue(provider[key])}`);
-        }
-        lines.push(`enabled = ${provider.enabled !== false ? 'true' : 'false'}`);
-        if (provider.hidden)
-            lines.push(`hidden = true`);
-        if (provider.settings && typeof provider.settings === 'object') {
-            for (const key of Object.keys(provider.settings).sort()) {
-                const value = provider.settings[key];
-                if (value !== undefined && value !== null)
-                    lines.push(`settings.${key} = ${formatTomlValue(value)}`);
-            }
-        }
-        lines.push('');
-    }
-
-    return `${lines.join('\n').trimEnd()}\n`;
-}
-
-function quoteTomlString(value) {
-    return `"${String(value)
-        .replace(/\\/g, '\\\\')
-        .replace(/\x08/g, '\\b')
-        .replace(/\t/g, '\\t')
-        .replace(/\n/g, '\\n')
-        .replace(/\f/g, '\\f')
-        .replace(/\r/g, '\\r')
-        .replace(/"/g, '\\"')}"`;
-}
-
-function formatTomlValue(value) {
-    if (typeof value === 'boolean')
-        return value ? 'true' : 'false';
-    if (typeof value === 'number' && Number.isFinite(value))
-        return String(value);
-    if (Array.isArray(value))
-        return `[${value.map(formatTomlValue).join(', ')}]`;
-    return quoteTomlString(value);
-}
-
-function parseTomlString(value) {
-    let output = '';
-    let escaped = false;
-    for (const char of value) {
-        if (!escaped) {
-            if (char === '\\') {
-                escaped = true;
-                continue;
-            }
-            output += char;
-            continue;
-        }
-
-        output += {
-            b: '\b',
-            t: '\t',
-            n: '\n',
-            f: '\f',
-            r: '\r',
-            '"': '"',
-            '\\': '\\',
-        }[char] ?? char;
-        escaped = false;
-    }
-    if (escaped)
-        output += '\\';
-    return output;
+    const {refreshSec, pluginDirs, otherKeys, otherTables, providers} = ensureProviderShape(config);
+    const general = [
+        formatAssignment(['refreshSec'], refreshSec),
+        ...pluginDirs.length ? [formatAssignment(['pluginDirs'], pluginDirs)] : [],
+        ...otherKeys ? [otherKeys] : [],
+    ].join('\n');
+    return `${[general, ...providers.map(formatProvider), ...otherTables ? [otherTables] : []].join('\n\n')}\n`;
 }

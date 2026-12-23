@@ -165,15 +165,16 @@ export class PopupView {
         const {active} = this.store;
         if (!active)
             return this._emptyMessage();
+        const {usage, errors} = this.store;
         if (this.store.cliMissing && !this.store.loading) {
             const message = this._message(_('usagestat CLI not found'),
                 _('Install usagestat, add it to PATH, or set USAGESTAT_CLI before GNOME Shell starts.'));
             // Custom commands work without it.
-            return [...message, ...this._accounts(key => this.store.usage.has(key))];
+            return [...message, ...this._accounts(key => usage.has(key))];
         }
         const section = new ProviderSection(this, active);
         if (section.isWaiting)
-            return section.waiting();
+            return [...section.waiting(), ...this._accounts(key => usage.has(key) || errors.has(key))];
         return [...section.actors([this._clock()]), ...this._accounts()];
     }
 

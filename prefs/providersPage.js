@@ -1,4 +1,5 @@
 import Adw from 'gi://Adw?version=1';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 import {isInUse, makeProviderInstanceId, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
@@ -34,7 +35,16 @@ export const ProvidersPage = GObject.registerClass(
 class UsageStatProvidersPage extends ProviderListPage {
     constructor(settings) {
         super(settings, provider => this.setup.manifestOf(provider));
-        this.setup = new ProviderSetup(settings, this.cancellable, () => this._form.update());
+        this._redrawId = 0;
+        this.onClose(() => {
+            if (this._redrawId)
+                GLib.source_remove(this._redrawId);
+            this._redrawId = 0;
+        });
+        this.setup = new ProviderSetup(settings, this.cancellable, {
+            manifestsChanged: () => this._form.update(),
+            updated: () => this._redrawSoon(),
+        });
         this._checks = new SourceChecks(settings, this.cancellable);
         this.onClose(() => this._checks.stopAllWaiting());
         /** Failed requests whose solution was already shown. */
@@ -72,6 +82,15 @@ class UsageStatProvidersPage extends ProviderListPage {
         }
         if (await this.setup.load())
             this.render(this.expandedKey);
+    }
+
+    /** Once the row that is being edited has finished with it. */
+    _redrawSoon() {
+        this._redrawId ||= GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._redrawId = 0;
+            this.render(this.expandedKey);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     get expandedKey() {
@@ -197,8 +216,7 @@ class UsageStatProvidersPage extends ProviderListPage {
 
         const enabled = new Gtk.Switch({active: isEnabled, valign: Gtk.Align.CENTER});
         enabled.connect('notify::active', () => {
-            provider.enabled = enabled.active;
-            this.setup.save();
+            this.setup.setEnabled(provider, enabled.active);
             this.redrawProvider(provider);
         });
         row.add_suffix(enabled);
@@ -263,8 +281,7 @@ class UsageStatProvidersPage extends ProviderListPage {
     }
 
     _setHidden(provider, hidden) {
-        provider.enabled = false;
-        this.setup.assign(provider, 'hidden', hidden);
+        this.setup.setHidden(provider, hidden);
         this.render();
     }
 });

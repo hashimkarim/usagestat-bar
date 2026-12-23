@@ -16,6 +16,14 @@ export class ThresholdAlerts {
         this._reached.delete(key);
     }
 
+    /** Forgets the providers without a reading. */
+    keepOnly(usage) {
+        for (const key of this._reached.keys()) {
+            if (!usage.has(key))
+                this._reached.delete(key);
+        }
+    }
+
     check(key, name, snapshot) {
         const percent = this._display.usedPercent(key, snapshot);
         if (!Number.isFinite(percent))

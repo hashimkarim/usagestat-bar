@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import System from 'system';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import {fetchProviderUsage, normalizeBackendSnapshot} from '../../core/cli.js';
+import {configPath, localConfigPaths} from '../../core/config.js';
 import {loadConfig, saveConfig} from '../../core/localSetup.js';
 import {assert, equal} from '../assert.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
@@ -412,6 +413,27 @@ test('a provider given another source drops its old usage at once and ignores th
     } finally {
         saveConfig(saved);
         prefs.set_string('usagestat-cli-path', `${ROOT}/tests/fixtures/usagestat`);
+    }
+});
+
+test('a refresh finds the first configuration that the CLI created since', async () => {
+    const files = localConfigPaths().map(path => Gio.File.new_for_path(path)).filter(file => file.query_exists(null));
+    const saved = files.map(file => file.load_contents(null)[1]);
+    const isSelected = prefs.get_boolean('source-selected');
+    for (const file of files)
+        file.delete(null);
+    prefs.set_boolean('source-selected', false);
+    const model = new Model(prefs);
+    try {
+        await model.refresh();
+        equal([model.source, GLib.file_test(configPath(), GLib.FileTest.EXISTS)], ['setup', false]);
+        GLib.file_set_contents(configPath(), '[[providers]]\nid = "codex"\n');
+        await model.refresh();
+        equal([model.source, model.usage.has('codex')], ['local', true]);
+    } finally {
+        model.close();
+        prefs.set_boolean('source-selected', isSelected);
+        files.forEach((file, i) => GLib.file_set_contents(file.get_path(), saved[i]));
     }
 });
 

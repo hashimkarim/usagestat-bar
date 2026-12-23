@@ -331,9 +331,8 @@ export class UsageStore {
         if (this.source !== 'hub')
             return;
         this.updateHubEntries();
-        // Another hub's first reading crosses nothing.
-        if (!this.hub.document)
-            this.alerts.reset();
+        // The first reading of another hub or of a provider that was away crosses nothing.
+        this.alerts.keepOnly(this.usage);
         for (const {key, displayName, stale, snapshot} of received ?? []) {
             this._rememberWindows(key, snapshot);
             if (!stale && !snapshot.resetWindows.length)

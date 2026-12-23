@@ -113,8 +113,8 @@ export class Model {
         this.closed = false;
         this.hub = new HubSource(settings, received => {
             this.reload();
-            // Another hub's first reading crosses nothing.
-            if (!this.hub.document) this.previousThreshold.clear();
+            // The first reading of another hub or of a provider that was away crosses nothing.
+            for (const key of this.previousThreshold.keys()) if (!this.usage.has(key)) this.previousThreshold.delete(key);
             for (const entry of received || []) {
                 this.rememberWindows(entry.key, entry.snapshot);
                 if (!entry.stale && !entry.snapshot.resetWindows.length) this.checkThreshold(hubProvider(entry), entry.snapshot);
@@ -219,6 +219,8 @@ export class Model {
 
     async refresh() {
         if (this.closed) return;
+        // The CLI may have created its configuration since.
+        if (this.source === 'setup') this.reload();
         if (this.source === 'setup') return;
         if (this.source === 'hub') {
             const done = this.hub.refresh();

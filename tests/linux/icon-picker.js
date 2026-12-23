@@ -7,7 +7,7 @@ import {fillPreferencesWindow} from '../../prefs/window.js';
 import {SourceChecks, SourceStatus} from '../../prefs/sourceChecks.js';
 import {WebSession} from '../../prefs/webSession.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
-import {providerKey} from '../../core/config.js';
+import {configPath, formatConfigToml, providerKey} from '../../core/config.js';
 import {loadConfig} from '../../core/localSetup.js';
 import {providerIcons, providerIconVersion} from '../../core/providerMetadata.js';
 import {assert, equal} from '../assert.js';
@@ -249,6 +249,63 @@ app.connect('activate', () => {
             assert(read('usagestat-dev').includes('displayName = "Kept"'), 'The stable settings replaced the others');
             equal(read('usagestat'), stable);
             checks.push('switching between the stable and the development CLI keeps their settings apart');
+        }
+        {
+            // The CLI's dashboard and editors change the same file while this window is open.
+            const {setup} = page;
+            const file = configPath(fixture);
+            const [, original] = GLib.file_get_contents(file);
+            const at = key => setup.providers.find(p => providerKey(p) === key);
+            const saved = key => config().find(p => providerKey(p) === key);
+            const edit = change => {
+                const next = loadConfig(fixture);
+                change(next);
+                GLib.file_set_contents(file, formatConfigToml(next));
+            };
+            try {
+                const [codex, removed] = [at('codex'), at('codex:fixture-work')];
+                edit(next => {
+                    next.pluginDirs = ['/plugins/other'];
+                    next.otherTables = '[hub]\nport = 9';
+                    Object.assign(next.providers.find(p => providerKey(p) === 'codex'), {enabled: false, apiKey: '7'});
+                    next.providers = next.providers.filter(p => providerKey(p) !== 'codex:fixture-work');
+                });
+                assert(removed && codex.enabled, 'The window shows the earlier state');
+                entry(provider(page, 'claude'), 'Name', 'Edited here');
+                equal([saved('claude').displayName, saved('codex').enabled, saved('codex').apiKey, saved('codex:fixture-work')],
+                    ['Edited here', false, '7', undefined]);
+                const {pluginDirs, otherTables} = loadConfig(fixture);
+                equal([pluginDirs, otherTables], [['/plugins/other'], '[hub]\nport = 9']);
+                assert(at('codex') === codex, 'Rows keep their provider');
+                await wait(() => !all(page).some(w => w instanceof Gtk.ListBoxRow && w.name === 'codex:fixture-work'));
+                // An edit of the removed account does not bring it back.
+                setup.assign(removed, 'apiKey', '8');
+                setup.add({id: 'codex', instanceId: 'late', tabParent: 'gone', enabled: true});
+                equal([saved('codex:fixture-work'), saved('late')], [undefined, undefined]);
+                for (const act of [
+                    () => setup.setEnabled(at('claude'), true),
+                    () => setup.setHidden(at('codex'), false),
+                    () => setup.assignSetting(at('claude'), 'profile', 'one'),
+                    () => setup.add({id: 'codex', instanceId: 'typed', enabled: true}),
+                    () => setup.move('typed', 'claude'),
+                    () => setup.remove('typed'),
+                ]) {
+                    const name = GLib.uuid_string_random();
+                    edit(next => { next.providers.find(p => p.id === 'cursor').displayName = name; });
+                    act();
+                    equal(saved('cursor').displayName, name, `${act}`);
+                }
+                // A file that cannot be read is not replaced.
+                const unreadable = new Uint8Array([0x23, 0xff, 0x0a]);
+                GLib.file_set_contents(file, unreadable);
+                setup.assign(at('claude'), 'region', 'eu');
+                equal([...GLib.file_get_contents(file)[1]], [...unreadable]);
+            } finally {
+                GLib.file_set_contents(file, original);
+                setup.assign(at('codex'), 'region', '');
+                page.render();
+            }
+            checks.push('an edit keeps what others saved while the window was open');
         }
         {
             const {setup} = page;

@@ -6,7 +6,7 @@ import {trackSources} from './live-sources.js';
 import {fetchProviderManifests, fetchProviderUsage, locateUsagestat, normalizeBackendSnapshot,
     normalizeCostSummary, parseUsageJson, runAsync} from '../core/cli.js';
 import {configPath, defaultConfig, enabledProviders, ensureProviderShape, formatConfigToml,
-    parseConfigToml, providerBaseId, providerDisplayName, providerKey} from '../core/config.js';
+    parseConfigToml, providerBaseId, providerDisplayName, providerKey, startingFrom} from '../core/config.js';
 import {bundledProviderIds, findAiUsage, loadConfig, saveConfig} from '../core/localSetup.js';
 import {folderNames, writeFile} from '../core/files.js';
 import * as metadata from '../core/providerMetadata.js';
@@ -233,6 +233,40 @@ test('quoted commas and typed arrays survive a configuration round-trip', () => 
     const config = {pluginDirs: ['/tmp/plugin, one', '/tmp/two'], providers: [{id: 'fixture',
         settings: {values: ['a,b', 'c'], numbers: [1, 2], switches: [true, false]}}]};
     equal(ensureProviderShape(parseConfigToml(formatConfigToml(config))), ensureProviderShape(config));
+});
+test('saving keeps what the configuration says for the CLI alone', () => {
+    const kept = [
+        '# Prices stay as they are.\npricingUpdates = false',
+        '[[hooks]]\nevent = "quota_reset" # "both"\nid = "hook"\nenabled = false\ncommand = [\n  "notify-send", # one\n  "a, ]b",\n]',
+        '[hub]\nport = 8_080\nname = \'C:\\hub\'\n\n# Per month\n[[budgets]]\nlimit = 5.0',
+    ];
+    const text = `${kept[0]}\nrefreshSec = 5\n${kept[1]}\n[[providers]]\nid = 'codex'\nquota.daily = 3\n`
+        + `settings = { profile = "work", "odd key" = [1, 2,] }\n\n[providers.settings.nested]\ndeep = true\n${kept[2]}\n`;
+    const config = parseConfigToml(text);
+    equal(config.providers, [{id: 'codex', quota: {daily: 3},
+        settings: {profile: 'work', 'odd key': [1, 2], nested: {deep: true}}}]);
+    const saved = formatConfigToml(config);
+    for (const part of kept)
+        assert(saved.includes(part), `Lost: ${part}\n${saved}`);
+    assert(saved.indexOf('pricingUpdates') < saved.indexOf('[['), 'A key moved into a table');
+    equal(ensureProviderShape(parseConfigToml(saved)), ensureProviderShape(config));
+    equal(formatConfigToml(parseConfigToml(saved)), saved);
+    // Another CLI starts with its providers, but does not run its hooks as well.
+    assert(!formatConfigToml(startingFrom(config)).includes('hook'));
+});
+test('every way to write a configuration value is understood', () => {
+    const provider = line => parseConfigToml(`[[ providers ]]\r\n${line}\nid = "after"`).providers[0];
+    const valueOf = value => provider(`x = ${value}`).x;
+    equal(valueOf('"a\\u00e9\\t\\"b\\"" # note'), 'a\u00e9\t"b"');
+    equal(valueOf('"""\none\n"two" \\\n   three"""'), 'one\n"two" three');
+    equal(valueOf("'''\nC:\\new'''"), 'C:\\new');
+    equal(valueOf('"line\nbreak"'), 'line\nbreak');
+    equal([valueOf('-2.5'), valueOf('[]'), valueOf('{}'), valueOf('auto')], [-2.5, [], {}, 'auto']);
+    // A line that cannot be read does not take the next ones with it.
+    equal(provider('x = [1'), {id: 'after'});
+    equal(parseConfigToml('providers = [{id = "codex", enabled = false}]').providers, [{id: 'codex', enabled: false}]);
+    parseConfigToml('[[providers]]\n__proto__.polluted = 1');
+    equal({}.polluted, undefined);
 });
 test('saved configuration is private immediately and reloads without losing groups', () => {
     const config = parseConfigToml(read(`${root}/tests/fixtures/config.toml`));

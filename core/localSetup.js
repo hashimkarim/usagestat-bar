@@ -4,7 +4,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {LOGIN_SHELL_LOOKUP, usagestatPaths} from './cli.js';
-import {configPath, defaultConfig, formatConfigToml, localConfigPaths, parseConfig, usageSource} from './config.js';
+import {configPath, defaultConfig, formatConfigToml, localConfigPaths, parseConfig, startingFrom, usageSource} from './config.js';
 import {isNotFound} from './files.js';
 
 /** Where the settings say usage comes from, see `usageSource`. */
@@ -28,7 +28,7 @@ export function findAiUsage(override = '') {
 
 function readConfig(path) {
     const [, bytes] = Gio.File.new_for_path(path).load_contents(null);
-    return parseConfig(new TextDecoder().decode(bytes));
+    return parseConfig(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
 }
 
 function writeConfig(config, path) {
@@ -41,7 +41,7 @@ function writeConfig(config, path) {
 // The development CLI starts from the stable one's configuration.
 function initialConfig(path) {
     try {
-        return path === configPath() ? defaultConfig() : readConfig(configPath());
+        return path === configPath() ? defaultConfig() : startingFrom(readConfig(configPath()));
     } catch {
         return defaultConfig();
     }
@@ -60,6 +60,17 @@ export function loadConfig(binary = '') {
     const config = initialConfig(path);
     writeConfig(config, path);
     return config;
+}
+
+/** The configuration as it is saved now, or null when there is none. Fails when it cannot be read. */
+export function savedConfig(binary = '') {
+    try {
+        return readConfig(configPath(binary));
+    } catch (error) {
+        if (isNotFound(error))
+            return null;
+        throw error;
+    }
 }
 
 export function saveConfig(config, binary = '') {

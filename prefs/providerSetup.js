@@ -1,5 +1,5 @@
-import {configPath, DEFAULT_HIDDEN_IDS, PROVIDERS, providerBaseId, providerKey} from '../core/config.js';
-import {bundledProviderIds, loadConfig, saveConfig} from '../core/localSetup.js';
+import {configPath, DEFAULT_HIDDEN_IDS, formatConfigToml, PROVIDERS, providerBaseId, providerKey} from '../core/config.js';
+import {bundledProviderIds, loadConfig, saveConfig, savedConfig} from '../core/localSetup.js';
 import {runChecked, settingsBinary, settingsPluginDir, usagestatArgv} from './command.js';
 
 const SOURCES = ['auto', 'web', 'cli', 'oauth', 'api', 'local'];
@@ -12,20 +12,24 @@ const isEnabled = provider => provider.enabled !== false;
 
 /** The local configuration, together with what the installed CLI knows about each provider. */
 export class ProviderSetup {
-    /** `manifestsChanged` is called when the CLI has said something new about its providers. */
-    constructor(settings, cancellable, manifestsChanged) {
+    /**
+     * `manifestsChanged` is called when the CLI has said something new about its
+     * providers, `updated` when an edit found changes that others had saved.
+     */
+    constructor(settings, cancellable, {manifestsChanged, updated}) {
         this._manifestsChanged = manifestsChanged;
+        this._updated = updated;
         this._settings = settings;
         this._cancellable = cancellable;
         this._binary = settingsBinary(settings);
         this._pluginDir = settingsPluginDir(settings);
-        this.config = loadConfig(this._binary);
+        this._load();
         this.bundledIds = bundledProviderIds(this._binary);
         /** Provider ID to the plugin's description of itself. */
         this.manifests = new Map();
         /** Provider key to a custom command that was typed but not confirmed. */
         this.commandDrafts = new Map();
-        this.save();
+        this._edit(() => {});
     }
 
     get providers() {
@@ -37,9 +41,51 @@ export class ProviderSetup {
         this._manifestsChanged();
     }
 
+    _load() {
+        this.config = loadConfig(this._binary);
+        /** What the file said when it was last read or written here. */
+        this._known = formatConfigToml(this.config);
+    }
+
     save() {
         this.providers.sort((a, b) => isEnabled(b) - isEnabled(a));
         saveConfig(this.config, this._binary);
+        this._known = formatConfigToml(this.config);
+    }
+
+    /**
+     * Takes over what others saved since, such as the CLI's dashboard or an
+     * editor. Rows keep their provider objects. Returns whether there was any.
+     */
+    _takeOver() {
+        const saved = savedConfig(this._binary);
+        if (!saved || formatConfigToml(saved) === this._known)
+            return false;
+        const current = new Map(this.providers.map(provider => [providerKey(provider), provider]));
+        const providers = saved.providers.map(provider => {
+            const kept = current.get(providerKey(provider)) ?? {};
+            for (const key of Object.keys(kept))
+                delete kept[key];
+            return Object.assign(kept, provider);
+        });
+        this.config = {...saved, providers};
+        return true;
+    }
+
+    /** Saves one change on top of what is saved now. A file that cannot be read is left alone. */
+    _edit(change) {
+        let isUpdated;
+        try {
+            isUpdated = this._takeOver();
+        } catch (error) {
+            console.error(`UsageStat Bar: the configuration was not saved: ${error.message}`);
+            return change();
+        }
+        const result = change();
+        this.save();
+        if (isUpdated)
+            this._updated();
+        return result;
     }
 
     /**
@@ -56,7 +102,7 @@ export class ProviderSetup {
             this._setManifests(new Map());
         // The stable and the development CLI have their own configurations.
         if (configPath(_binary) !== configPath(this._binary)) {
-            this.config = loadConfig(this._binary);
+            this._load();
             this.commandDrafts.clear();
         }
         return isAnother;
@@ -64,47 +110,71 @@ export class ProviderSetup {
 
     /** Saves one field of a provider. Leaves the field out when it is empty. */
     assign(provider, key, value) {
-        if (value)
-            provider[key] = value;
-        else
-            delete provider[key];
-        this.save();
+        this._edit(() => {
+            if (value)
+                provider[key] = value;
+            else
+                delete provider[key];
+        });
     }
 
     assignSetting(provider, key, value) {
-        const settings = {...provider.settings, [key]: value};
-        if (!value)
-            delete settings[key];
-        this.assign(provider, 'settings', Object.keys(settings).length ? settings : null);
+        this._edit(() => {
+            const settings = {...provider.settings, [key]: value};
+            if (!value)
+                delete settings[key];
+            provider.settings = settings;
+        });
+    }
+
+    setEnabled(provider, enabled) {
+        this._edit(() => {
+            provider.enabled = enabled;
+        });
+    }
+
+    /** Hides a provider or shows it again. It is disabled either way. */
+    setHidden(provider, hidden) {
+        this._edit(() => {
+            Object.assign(provider, {enabled: false, hidden});
+        });
     }
 
     add(provider) {
-        this.providers.push(provider);
-        this.save();
+        this._edit(() => {
+            const {tabParent} = provider;
+            if (!tabParent || this._find(tabParent))
+                this.providers.push(provider);
+        });
     }
 
     /** Removes a source and the sources in its tab. */
     remove(key) {
-        const isRemoved = provider => providerKey(provider) === key || provider.tabParent === key;
-        for (const provider of this.providers.filter(isRemoved))
-            this.commandDrafts.delete(providerKey(provider));
-        this.config.providers = this.providers.filter(provider => !isRemoved(provider));
-        this.save();
+        this._edit(() => {
+            const isRemoved = provider => providerKey(provider) === key || provider.tabParent === key;
+            for (const provider of this.providers.filter(isRemoved))
+                this.commandDrafts.delete(providerKey(provider));
+            this.config.providers = this.providers.filter(provider => !isRemoved(provider));
+        });
     }
 
     /** Moves a source to the place of another one. Returns the moved source. */
     move(sourceKey, targetKey) {
-        const [source, target] = [sourceKey, targetKey].map(key =>
-            this.providers.find(provider => providerKey(provider) === key));
-        const canSwap = source && target && source !== target && isEnabled(source) && isEnabled(target)
-            && source.tabParent === target.tabParent;
-        if (!canSwap)
-            return null;
-        const place = this.providers.indexOf(target);
-        this.providers.splice(this.providers.indexOf(source), 1);
-        this.providers.splice(place, 0, source);
-        this.save();
-        return source;
+        return this._edit(() => {
+            const [source, target] = [sourceKey, targetKey].map(key => this._find(key));
+            const canSwap = source && target && source !== target && isEnabled(source) && isEnabled(target)
+                && source.tabParent === target.tabParent;
+            if (!canSwap)
+                return null;
+            const place = this.providers.indexOf(target);
+            this.providers.splice(this.providers.indexOf(source), 1);
+            this.providers.splice(place, 0, source);
+            return source;
+        });
+    }
+
+    _find(key) {
+        return this.providers.find(provider => providerKey(provider) === key);
     }
 
     childrenOf(provider) {
@@ -156,12 +226,13 @@ export class ProviderSetup {
         this._setManifests(new Map(found.map(manifest => [manifest.id, manifest])));
         // It may have been installed only now.
         this.bundledIds = bundledProviderIds(settingsBinary(this._settings));
-        const known = new Set(this.providers.map(({id}) => id));
-        const added = [...this.manifests.keys()].filter(id => id && !known.has(id));
-        for (const id of added)
-            this.providers.push({id, enabled: false, ...DEFAULT_HIDDEN_IDS.has(id) ? {hidden: true} : {}});
-        if (added.length)
-            this.save();
+        this._edit(() => {
+            const known = new Set(this.providers.map(({id}) => id));
+            for (const id of this.manifests.keys()) {
+                if (id && !known.has(id))
+                    this.providers.push({id, enabled: false, ...DEFAULT_HIDDEN_IDS.has(id) ? {hidden: true} : {}});
+            }
+        });
         return true;
     }
 }

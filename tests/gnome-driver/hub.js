@@ -106,6 +106,15 @@ export async function runHub(driver) {
         hub.body.providers[0].stale = false;
         metric.used = 42;
         await app._indicator.refresh();
+        // An entry that was hidden meanwhile starts over.
+        app._indicator.settings.set_strv('hub-hidden-entries', [hub.body.providers[0].key]);
+        metric.used = 80;
+        await app._indicator.refresh();
+        app._indicator.settings.reset('hub-hidden-entries');
+        await app._indicator.refresh();
+        equal(count(), 1);
+        metric.used = 42;
+        await app._indicator.refresh();
         app._indicator.settings.reset('usage-thresholds');
     });
     await check('the numbers of a replaced hub are gone before the new hub answers', async () => {

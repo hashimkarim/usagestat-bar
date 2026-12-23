@@ -102,6 +102,20 @@ prefs.set_strv('hub-hidden-entries', []);
 equal(mergeKeys(['local', 'a', 'b'], ['a', 'b'], ['b']), ['b', 'local']);
 passed('entries can be hidden here, and saving pins keeps the other source');
 
+{
+    const before = [codex.used, notified.length];
+    const read = async (used, hidden) => {
+        prefs.set_strv('hub-hidden-entries', hidden);
+        use(codex.key, used);
+        await model.refresh();
+        return notified.length - before[1];
+    };
+    equal([await read(10, []), await read(80, [codex.key]), await read(80, [])], [0, 0, 0]);
+    equal([await read(10, []), await read(80, [])], [0, 1]);
+    await read(before[0], []);
+}
+passed('an entry that is shown again alerts only for what it crosses from then on');
+
 calls = hub.calls;
 await pair('second');
 await until(() => hub.tokens.at(-1) === 'Bearer second', 'replaced token');

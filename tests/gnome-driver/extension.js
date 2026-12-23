@@ -316,6 +316,12 @@ export default class BaselineDriver extends Extension {
                 store.usage = new Map();
                 app._indicator.update();
                 equal(shown(), [false, false]);
+                // Only the provider got another source, so only its reading was dropped.
+                store._binary = _binary;
+                store.errors = new Map();
+                store.usage = new Map([['codex:fixture-work', usage.get('codex:fixture-work')]]);
+                app._indicator.update();
+                equal([popup().includes('No usage fetched yet.'), ...shown()], [true, true, true]);
             } finally {
                 Object.assign(store, {usage, errors, _binary});
                 app._indicator.update();
