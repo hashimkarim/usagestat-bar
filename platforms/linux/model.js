@@ -131,7 +131,7 @@ export class Model {
                 this.reload();
                 this.refresh();
             }
-            if (['usagestat-cli-path', 'usagestat-plugin-dir'].includes(key)) {
+            if (['usagestat-cli-path', 'usagestat-plugin-dir'].includes(key) && this.source === 'local') {
                 this.cancellable.cancel();
                 for (const map of [this.usage, this.errors, this.previousThreshold, this.manifests]) map.clear();
                 this.pendingRefresh = true;

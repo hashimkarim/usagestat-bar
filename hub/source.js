@@ -142,7 +142,7 @@ export class HubSource {
         if (!this.selected)
             return;
         const hub = await loadHub();
-        if (this._lifetime.is_cancelled() || connectionKey(hub) === this._connection)
+        if (this._lifetime.is_cancelled() || !this.selected || connectionKey(hub) === this._connection)
             return;
         // An answer for the old connection must not arrive after this.
         this._cancel();

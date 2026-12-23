@@ -157,6 +157,29 @@ passed('forgetting the hub clears its numbers');
 
 await pair('second');
 await until(() => view().providers.length === 5, 'pairing again');
+await pause(250);
+calls = hub.calls;
+model.previousThreshold.set(max.key, 'high');
+prefs.set_string('usagestat-plugin-dir', '/usr');
+await pause(200);
+equal([hub.calls, model.previousThreshold.get(max.key), view().providers.length], [calls, 'high', 5]);
+prefs.reset('usagestat-plugin-dir');
+passed('settings of the CLI do not touch the hub');
+
+// The watcher is still reading the new pairing when another source is chosen.
+await forgetHub();
+const noticed = model.hub._connectionChanged();
+prefs.set_string('usage-source', 'local');
+model.previousThreshold.set('codex', 'high');
+await noticed;
+equal([model.previousThreshold.get('codex'), model.hub._debounceId], ['high', 0]);
+model.previousThreshold.clear();
+prefs.set_string('usage-source', 'hub');
+await pair('second');
+await until(() => view().providers.length === 5, 'the hub is chosen again');
+await pause(250);
+passed('a new pairing read late does not touch another source');
+
 hub.hold = true;
 const late = model.refresh();
 await until(() => hub.held.length === 1, 'held request');
