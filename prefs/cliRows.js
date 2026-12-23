@@ -212,6 +212,8 @@ export function pluginSection(page, settings, rescanned) {
         } catch {
             return {status: ['error', _('Failed to parse output')]};
         }
+        if (!Array.isArray(providers))
+            return {status: ['error', _('Failed to parse output')]};
         if (!providers.length)
             return {status: ['warning', _('No providers found')]};
         const count = `${providers.length} ${providers.length === 1 ? _('provider') : _('providers')}`;

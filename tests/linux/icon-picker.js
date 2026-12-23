@@ -192,6 +192,12 @@ app.connect('activate', () => {
             setup.providers = [];
             await shown;
             equal(asked, []);
+            setup.providers = [chat];
+            for (const empty of ['null', '[]', '{"steps": null}']) {
+                GLib.file_set_contents(slow, `#!/bin/sh\necho '${empty}'\n`);
+                await show();
+                equal(asked.splice(0), ['No cURL capture instructions were returned.']);
+            }
             Gio.File.new_for_path(slow).delete(null);
             checks.push('cURL help that loads after its provider was disabled or deleted stays closed');
         }

@@ -374,6 +374,19 @@ test('a provider given another source drops its old usage at once and ignores th
     }
 });
 
+test('a configuration change just before another usage source is chosen refreshes nothing', () => {
+    const model = new Model(prefs);
+    try {
+        model.monitor.emit('changed', Gio.File.new_for_path(model.configFile), null, Gio.FileMonitorEvent.CHANGED);
+        assert(model.debounce, 'The change is awaited');
+        prefs.set_string('usage-source', 'hub');
+        equal(model.debounce, 0);
+    } finally {
+        model.close();
+        prefs.reset('usage-source');
+    }
+});
+
 const loop=new GLib.MainLoop(null,false);
 let failure=0;
 (async()=>{

@@ -148,6 +148,8 @@ export class Model {
         if (this.source !== 'local') {
             this.monitor?.cancel();
             this.monitor = this.monitoredPath = null;
+            if (this.debounce) GLib.source_remove(this.debounce);
+            this.debounce = 0;
             const entries = this.source === 'hub' ? this.hub.entries() : [];
             this.providers = entries.map(hubProvider);
             this.usage = new Map(entries.map(entry => [entry.key, entry.snapshot]));

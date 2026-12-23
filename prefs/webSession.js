@@ -122,7 +122,7 @@ export class WebSession {
             const {stdout, stderr} = await runChecked(argv, this._page.cancellable);
             if (!stdout.trim())
                 throw new Error(firstLine(stderr) || _('No cURL instructions were returned.'));
-            help = parseFirst(stdout);
+            help = {...parseFirst(stdout)};
         } catch (error) {
             if (isWanted())
                 this._page.showError(_('Could not load cURL instructions'), error);
@@ -130,11 +130,11 @@ export class WebSession {
         }
         if (!isWanted())
             return;
-        const {webUrl, requestNameContains, steps = [], note} = help;
+        const {webUrl, requestNameContains, steps, note} = help;
         const paragraphs = [
             webUrl && _('Open: %s').format(webUrl),
             requestNameContains && _('Find request: %s').format(requestNameContains),
-            steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
+            Array.isArray(steps) && steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
             note,
         ].filter(Boolean);
         this._page.ask(_('How to copy cURL'),
