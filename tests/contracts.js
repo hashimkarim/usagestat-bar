@@ -73,13 +73,15 @@ test('each account of a provider is asked for with its own credentials', async (
     await rejects(ask, /changed meanwhile/);
     save({...first, instanceId: 'openrouter:other'});
     await rejects(ask, /changed meanwhile/);
+    GLib.file_set_contents(configFile, formatConfigToml({providers: providers.slice(1)}));
+    await rejects(ask, /changed meanwhile/);
 });
 test('an account in the tab of a disabled provider is not used but stays saved', () => {
     const tab = {id: 'codex', enabled: true};
     const child = {id: 'codex', instanceId: 'codex:work', tabParent: 'codex', enabled: true};
     const keys = providers => enabledProviders({providers}).map(provider => provider.instanceId ?? provider.id);
     equal(keys([tab, child]), ['codex', 'codex:work']);
-    for (const change of [{enabled: false}, {enabled: false, hidden: true}]) {
+    for (const change of [{enabled: false}, {enabled: false, hidden: true}, {hidden: true}]) {
         const config = {providers: [{...tab, ...change}, child]};
         equal(keys(config.providers), []);
         equal(ensureProviderShape(config).providers.find(({instanceId}) => instanceId).enabled, true);

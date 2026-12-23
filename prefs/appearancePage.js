@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import GObject from 'gi://GObject';
+import {enabledProviders} from '../core/config.js';
 import {loadConfig, selectedSource} from '../core/localSetup.js';
 import {settingsBinary} from './command.js';
 import {watchHubProviders} from './hubProviders.js';
@@ -124,8 +125,8 @@ class UsageStatAppearancePage extends Page {
             }));
         } else {
             const show = () => {
-                const {providers} = loadConfig(settingsBinary(this._settings));
-                this.pinned.show(providers.filter(({enabled, tabParent}) => enabled !== false && !tabParent));
+                const providers = enabledProviders(loadConfig(settingsBinary(this._settings)));
+                this.pinned.show(providers.filter(({tabParent}) => !tabParent));
             };
             // The Providers page may have changed the list.
             this.connect('map', show);

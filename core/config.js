@@ -123,11 +123,11 @@ export function ensureProviderShape(config) {
 /** Reads the text of a config file, filling in what it leaves out. */
 export const parseConfig = text => ensureProviderShape(parseConfigToml(text));
 
-/** Whether a provider is enabled. One in the tab of another also needs that one enabled. */
+/** Whether a provider is enabled and shown. One in the tab of another also needs that of the other. */
 export function isInUse(provider, providers) {
-    const isEnabled = ({enabled}) => enabled !== false;
-    return isEnabled(provider) && (!provider.tabParent
-        || providers.some(other => providerKey(other) === provider.tabParent && isEnabled(other)));
+    const isShown = ({enabled, hidden}) => enabled !== false && !hidden;
+    return isShown(provider) && (!provider.tabParent
+        || providers.some(other => providerKey(other) === provider.tabParent && isShown(other)));
 }
 
 export function enabledProviders(config) {
@@ -168,12 +168,10 @@ export function readsTheSame(provider, other) {
 export function accountConfig(text, provider) {
     const config = parseConfig(text);
     const accounts = config.providers.filter(other => providerBaseId(other) === providerBaseId(provider));
-    if (accounts.length < 2)
-        return null;
     const saved = accounts.find(other => providerKey(other) === providerKey(provider));
     if (!readsTheSame(provider, saved))
         throw new Error(`${providerDisplayName(provider)} was changed meanwhile. Refresh to read it again.`);
-    return formatConfigToml({...config, providers: [saved]});
+    return accounts.length > 1 ? formatConfigToml({...config, providers: [saved]}) : null;
 }
 
 export function makeProviderInstanceId(id) {
