@@ -284,6 +284,9 @@ test('every way to write a configuration value is understood', () => {
     for (const [text, error] of [
         ['refreshSec = 5\n\n[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"', /Line 5:/],
         ['[[providers]]\nx = "open\ny = "# more"', /Line 2:/],
+        ['refreshSec = 30s', /Line 1:/],
+        ['refreshSec = "often"', /Line 1: refreshSec is not a number/],
+        ['[[providers]]\napiKey = 123abc', /Line 2:/],
         ['[[providers]]\nsource = auto', /Line 2:/],
         ['[[providers]]\nid = "codex"\nid = "claude"', /Line 3: id is there twice/],
         ['[[providers]]\nsettings = 1', /Line 2: settings is not a table/],

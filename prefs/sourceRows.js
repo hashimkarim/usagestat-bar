@@ -96,8 +96,12 @@ export class SourceRows {
         const {row, entry} = entryRow(_('CLI command'), drafts.get(key) ?? this._provider.customCommand,
             _('Command that prints usagestat-style usage JSON'));
         const save = () => {
+            const command = entry.text.trim();
+            this._setup.assign(this._provider, 'customCommand', command);
+            // It stays a draft while the configuration cannot be read.
+            if ((this._provider.customCommand ?? '') !== command)
+                return;
             drafts.delete(key);
-            this._setup.assign(this._provider, 'customCommand', entry.text.trim());
             confirm.visible = false;
             this._status.recheck();
         };

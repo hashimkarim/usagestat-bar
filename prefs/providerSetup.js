@@ -20,8 +20,8 @@ function textToSave(config) {
 export class ProviderSetup {
     /**
      * `manifestsChanged` is called when the CLI has said something new about its
-     * providers, `updated` when an edit found changes that others had saved, and
-     * `saved` after every edit, with the reason when it could not be saved.
+     * providers, `updated` when the rows no longer show what is saved, and `saved`
+     * after reading the file, with the reason when nothing can be saved.
      */
     constructor(settings, cancellable, {manifestsChanged, updated, saved}) {
         this._manifestsChanged = manifestsChanged;
@@ -37,7 +37,6 @@ export class ProviderSetup {
         this.manifests = new Map();
         /** Provider key to a custom command that was typed but not confirmed. */
         this.commandDrafts = new Map();
-        this._edit(() => {});
     }
 
     get providers() {
@@ -53,6 +52,19 @@ export class ProviderSetup {
         this.config = loadConfig(this._binary);
         /** What the file said when it was last read or written here. */
         this._known = textToSave(this.config);
+        this._readSaved();
+    }
+
+    /** The configuration as others see it, or null when it cannot be read in full. */
+    _readSaved() {
+        let saved = null, problem = null;
+        try {
+            saved = savedConfig(this._binary) ?? loadConfig(this._binary);
+        } catch (error) {
+            problem = `${configPath(this._binary)}: ${error.message}`;
+        }
+        this._saved(problem);
+        return saved;
     }
 
     /** Writes the file only when it would say something else, because comments are lost. */
@@ -69,8 +81,7 @@ export class ProviderSetup {
      * editor. Rows keep their provider objects. Returns whether there was any.
      * Without a file it starts over, as when the window opens.
      */
-    _takeOver() {
-        const saved = savedConfig(this._binary) ?? loadConfig(this._binary);
+    _takeOver(saved) {
         const text = textToSave(saved);
         if (text === this._known)
             return false;
@@ -86,18 +97,16 @@ export class ProviderSetup {
         return true;
     }
 
-    /** Saves one change on top of what is saved now. A file that cannot be read is left alone. */
+    /** Saves one change on top of what is saved now. Without reading that in full nothing changes. */
     _edit(change) {
-        let isUpdated;
-        try {
-            isUpdated = this._takeOver();
-        } catch (error) {
-            this._saved(`${configPath(this._binary)}: ${error.message}`);
-            return change();
+        const saved = this._readSaved();
+        if (!saved) {
+            this._updated();
+            return null;
         }
+        const isUpdated = this._takeOver(saved);
         const result = change();
         this.save();
-        this._saved(null);
         if (isUpdated)
             this._updated();
         return result;

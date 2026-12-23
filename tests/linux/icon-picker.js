@@ -322,12 +322,17 @@ app.connect('activate', () => {
                     [new Uint8Array([0x23, 0xff, 0x0a]), 'config.toml'],
                     [encoder.encode('[[providers]]\nid = "codex"\napiKey = "open\n\n[[providers]]\nid = "claude"\n'), 'Line 3:'],
                 ]) {
+                    const before = JSON.stringify(setup.providers);
                     GLib.file_set_contents(file, unreadable);
+                    setup.setEnabled(at('claude'), !at('claude').enabled);
+                    setup.remove('claude');
                     for (const act of [() => setup.assign(at('claude'), 'region', 'eu'), () => new ProvidersPage(prefs).close()]) {
                         act();
                         equal([...GLib.file_get_contents(file)[1]], [...unreadable]);
                     }
                     assert(page.description.includes(reason), page.description);
+                    // What was not saved then must not be saved once the file is repaired.
+                    equal(JSON.stringify(setup.providers), before);
                 }
             } finally {
                 GLib.file_set_contents(file, original);

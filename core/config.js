@@ -229,9 +229,11 @@ export function parseConfigToml(text) {
         if (key && seen.has(key))
             fail(`${key} is there twice`);
         seen.add(key);
-        if (key === 'refreshSec')
+        if (key === 'refreshSec') {
             config.refreshSec = Number(value);
-        else if (key === 'pluginDirs' && Array.isArray(value))
+            if (Number.isNaN(config.refreshSec))
+                fail('refreshSec is not a number');
+        } else if (key === 'pluginDirs' && Array.isArray(value))
             config.pluginDirs = value;
         else if (key === 'providers' && Array.isArray(value))
             config.providers.push(...value);

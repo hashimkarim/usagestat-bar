@@ -2,7 +2,14 @@
 
 const ESCAPES = {b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\x1b', '"': '"', '\\': '\\'};
 const BARE_KEY = /^[A-Za-z0-9_-]+$/;
-const DATE_OR_NUMBER = /\d{4}-\d\d-\d\d(?:[Tt ]\d\d:[\d:.]+(?:[Zz]|[+-]\d\d:\d\d)?)?|\d\d:[\d:.]+|[+-]?(?:\d[\w.]*(?:[+-]\d[\d_]*)?|inf|nan)/y;
+const DIGITS = String.raw`\d(?:_?\d)*`;
+const TIME = String.raw`\d\d:\d\d:\d\d(?:\.\d+)?`;
+const DATE_OR_NUMBER = new RegExp([
+    String.raw`\d{4}-\d\d-\d\d(?:[Tt ]${TIME}(?:[Zz]|[+-]\d\d:\d\d)?)?`,
+    TIME,
+    '0x[\\da-fA-F](?:_?[\\da-fA-F])*|0o[0-7](?:_?[0-7])*|0b[01](?:_?[01])*',
+    `[+-]?(?:(?:0|[1-9](?:_?\\d)*)(?:\\.${DIGITS})?(?:[eE][+-]?${DIGITS})?|inf|nan)`,
+].map(pattern => `(?:${pattern})(?![\\w.:+-])`).join('|'), 'y');
 
 /** A number or date that JavaScript would write in another way, such as `1.0` or `0x1f`. */
 class TomlLiteral {
