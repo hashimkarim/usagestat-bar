@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import {fillPreferencesWindow} from '../../prefs/window.js';
-import {SourceStatus} from '../../prefs/sourceChecks.js';
+import {SourceChecks, SourceStatus} from '../../prefs/sourceChecks.js';
 import {WebSession} from '../../prefs/webSession.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
 import {providerKey} from '../../core/config.js';
@@ -357,6 +357,19 @@ app.connect('activate', () => {
             }
             await wait(() => page.setup.manifests.size === 2);
             checks.push('imported cookies are shown when the rows were drawn again meanwhile');
+        }
+        {
+            // Like the real CLI, this one answers for the first account in its configuration.
+            const sources = new SourceChecks({get_string: key => key === 'usagestat-cli-path' ? `${ROOT}/tests/fixtures/account-cli` : ''},
+                page.cancellable);
+            const accounts = ['codex', 'codex:fixture-work'].map(key => page.setup.providers.find(p => providerKey(p) === key));
+            for (const withKey of accounts) {
+                page.setup.assign(withKey, 'apiKey', '12');
+                const answers = accounts.map(account => sources._run(account).then(({state}) => state, error => error.message));
+                equal(await Promise.all(answers), accounts.map(account => account === withKey ? 'ok' : 'No API key'));
+                page.setup.assign(withKey, 'apiKey', '');
+            }
+            checks.push('an account is checked with its own credentials, not those of the first one');
         }
         const bundled = {id: 'fixture-bundled', enabled: false};
         const extension = {id: 'fixture-extension', enabled: false};

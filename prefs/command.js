@@ -9,7 +9,7 @@ export const settingsBinary = settings => findAiUsage(settings.get_string('usage
 export const settingsPluginDir = settings => settings.get_string('usagestat-plugin-dir').trim();
 
 /** The global options every usagestat command needs. */
-export function usagestatArgv(settings, args, {json = false} = {}) {
+export function usagestatArgv(settings, args, {json = false, configFile = null} = {}) {
     const binary = settingsBinary(settings);
     if (!binary)
         throw new Error(_('usagestat CLI was not found on PATH or in common install locations.'));
@@ -17,7 +17,7 @@ export function usagestatArgv(settings, args, {json = false} = {}) {
     return [
         binary,
         ...json ? ['--json'] : [],
-        '--config', configPath(binary),
+        '--config', configFile ?? configPath(binary),
         ...pluginDir ? ['--plugin-dir', pluginDir] : [],
         ...args,
     ];
@@ -26,8 +26,8 @@ export function usagestatArgv(settings, args, {json = false} = {}) {
 export const firstLine = text => text.trim().split('\n')[0];
 
 /** Runs a command and returns its output. Fails with its first line of errors. */
-export async function runChecked(argv, cancellable) {
-    const {stdout, stderr, status} = await runAsync(argv, cancellable);
+export async function runChecked(argv, cancellable, input = null) {
+    const {stdout, stderr, status} = await runAsync(argv, cancellable, undefined, input);
     if (status !== 0)
         throw new Error(firstLine(stderr || stdout) || _('Exited with status %s').format(status));
     return {stdout, stderr};

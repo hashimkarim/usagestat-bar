@@ -39,6 +39,9 @@ def main():
             raise ValueError(f"Unsupported fixture argument: {arg}")
     if command is None:
         raise ValueError("Expected list, usage, or cost")
+    if options.get("--config") == "/dev/stdin":
+        # The real CLI reads its configuration first; not doing so breaks the caller's pipe.
+        sys.stdin.read()
 
     if log_path := os.environ.get("USAGESTAT_FIXTURE_LOG"):
         with open(log_path, "a") as log:

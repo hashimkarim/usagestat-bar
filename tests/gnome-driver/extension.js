@@ -352,7 +352,12 @@ export default class BaselineDriver extends Extension {
             GLib.spawn_command_line_sync(`chmod 755 ${GLib.shell_quote(other)}`);
             const idle = () => this._until(() => !store.loading, 'the refresh');
             try {
+                assert(store.usage.has('codex') && store.alerts._reached.has('codex'), 'Nothing to forget');
                 settings.set_string('usagestat-cli-path', other);
+                // Even with the same configuration it may answer differently, or not at all.
+                equal([store.usage.size, store.alerts._reached.size], [0, 0]);
+                const shown = [...popup(), ...texts(app._indicator.panelView)];
+                assert(!shown.some(text => /\d%/.test(text)), `Readings of the previous CLI: ${shown.join(' | ')}`);
                 await this._until(() => store._binary === other, 'the slow CLI');
                 const old = store._cancellable;
                 assert(store.loading);

@@ -47,6 +47,23 @@ test('normal usage preserves quota units, windows, reset time and provider metad
     equal(snapshot.usage.extraTextLines, [{label: 'Account', value: 'Fixture account', subtitle: ''}]);
     equal(snapshot.usage.badges[0].text, 'Fixture');
 });
+test('each account of a provider is asked for with its own credentials', async () => {
+    const account = details => ({source: 'api', enabled: true, ...details});
+    const providers = [
+        account({id: 'openrouter', instanceId: 'openrouter:first', apiKey: '11'}),
+        account({id: 'openrouter', apiKey: '22'}),
+        account({id: 'zai', apiKey: '33'}),
+    ];
+    const configFile = `${GLib.getenv('XDG_CONFIG_HOME')}/accounts.toml`;
+    GLib.file_set_contents(configFile, formatConfigToml({providers}));
+    const answers = [];
+    for (const provider of providers) {
+        const {usage: {primary}} = await fetchProviderUsage(provider, null,
+            {cliPath: `${root}/tests/fixtures/account-cli`, configFile});
+        answers.push(primary.usedPercent);
+    }
+    equal(answers, [11, 22, 33]);
+});
 test('cost is presented once, with today/yesterday/period totals', async () => {
     const summary = (await usage()).usage.costSummary;
     equal(summary.currency, 'USD');

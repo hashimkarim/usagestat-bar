@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {providerBaseId} from './config.js';
-import {isExecutable} from './files.js';
+import {accountConfig, providerBaseId} from './config.js';
+import {isExecutable, readText} from './files.js';
 
 const COMMAND_TIMEOUT_SECONDS = 90;
 
@@ -35,12 +35,14 @@ export async function locateUsagestat(override = '', cancellable = null) {
     }
 }
 
-export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS * 1000) {
+/** Runs a command, passes it `input` and resolves with what it printed. */
+export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS * 1000, input = null) {
     return new Promise((resolve, reject) => {
         cancellable?.set_error_if_cancelled();
         const proc = Gio.Subprocess.new(
             argv,
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
+                | (input === null ? Gio.SubprocessFlags.NONE : Gio.SubprocessFlags.STDIN_PIPE),
         );
 
         let timedOut = false;
@@ -60,7 +62,7 @@ export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS 
             proc.force_exit();
         });
 
-        proc.communicate_utf8_async(null, cancellable, (process, result) => {
+        proc.communicate_utf8_async(input, cancellable, (process, result) => {
             stopTimer();
             if (cancelId)
                 cancellable.disconnect(cancelId);
@@ -82,6 +84,23 @@ export function runAsync(argv, cancellable, timeoutMs = COMMAND_TIMEOUT_SECONDS 
 }
 
 /**
+ * The configuration to ask for one account's usage with. The CLI answers for the
+ * first account of a provider, so it gets only the wanted one when there are more:
+ * as input, because credentials do not belong in another file.
+ */
+export async function accountRequest(provider, configFile, cancellable) {
+    let input = null;
+    try {
+        input = accountConfig(await readText(configFile, cancellable), provider);
+    } catch (error) {
+        // The CLI says itself what is wrong with its configuration.
+        cancellable?.set_error_if_cancelled();
+        console.debug(`UsageStat Bar: ${error.message}`);
+    }
+    return {configFile: input === null ? configFile : '/dev/stdin', input};
+}
+
+/**
  * Reads one provider's usage. A caller that has already looked for the CLI passes
  * `binary`, null when there is none; otherwise it is looked for at `cliPath`.
  */
@@ -96,16 +115,17 @@ export async function fetchProviderUsage(provider, cancellable, options = {}) {
     if (!binary)
         throw new Error('usagestat CLI was not found on PATH or in common install locations.');
 
+    const request = configFile ? await accountRequest(provider, configFile, cancellable) : {input: null};
     const argv = [binary, '--json'];
-    if (configFile)
-        argv.push('--config', configFile);
+    if (request.configFile)
+        argv.push('--config', request.configFile);
     if (pluginDir)
         argv.push('--plugin-dir', pluginDir);
     argv.push('usage', '--provider', providerId);
     if (provider?.source && provider.source !== 'auto')
         argv.push('--source', provider.source);
 
-    const result = await runAsync(argv, cancellable);
+    const result = await runAsync(argv, cancellable, undefined, request.input);
 
     const stdout = result.stdout.trim();
     if (!stdout) {

@@ -150,6 +150,15 @@ export function readsTheSame(provider, other) {
         && (provider.customCommand || '') === (other.customCommand || '');
 }
 
+/** The configuration `text` with only this account, or null when its provider has no other. */
+export function accountConfig(text, provider) {
+    const config = parseConfig(text);
+    const isSame = other => providerBaseId(other) === providerBaseId(provider);
+    return config.providers.filter(isSame).length > 1
+        ? formatConfigToml({...config, providers: [provider]})
+        : null;
+}
+
 export function makeProviderInstanceId(id) {
     return `${id}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }

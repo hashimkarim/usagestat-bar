@@ -8,6 +8,7 @@ import {hubProvider} from '../../hub/store.js';
 import {hubNotes} from '../../hub/readings.js';
 import {httpsUrl} from '../../hub/address.js';
 import {jsonSetting} from './settings.js';
+import '../../core/bundledIcons.js';
 import {PROVIDER_DASHBOARD_URLS, selectedProviderIcon} from '../../core/providerMetadata.js';
 
 const TIERS = ['primary', 'secondary', 'tertiary', 'quaternary'];
@@ -132,7 +133,7 @@ export class Model {
             }
             if (['usagestat-cli-path', 'usagestat-plugin-dir'].includes(key)) {
                 this.cancellable.cancel();
-                this.manifests.clear();
+                for (const map of [this.usage, this.errors, this.previousThreshold, this.manifests]) map.clear();
                 this.pendingRefresh = true;
                 if (!this.loading) this.refresh();
             }

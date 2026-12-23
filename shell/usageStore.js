@@ -134,6 +134,8 @@ export class UsageStore {
             return;
         this._stopRefresh();
         this.manifests = new Map();
+        this._clearReadings();
+        this._changed();
         await this.refresh();
     }
 

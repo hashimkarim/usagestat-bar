@@ -102,6 +102,24 @@ test('the development CLI does not show the readings of the stable one', () => {
         Gio.File.new_for_path(developer).delete(null);
     }
 });
+test('another CLI or plugin folder with the same configuration drops the readings too', () => {
+    const path = prefs.get_string('usagestat-cli-path');
+    const model = new Model(prefs);
+    try {
+        for (const [key, value] of [['usagestat-cli-path', '/bin/false'], ['usagestat-plugin-dir', '/usr']]) {
+            model.usage.set('codex', {usage});
+            model.errors.set('claude', 'An old error');
+            model.previousThreshold.set('codex', 'normal');
+            const {configFile} = model;
+            prefs.set_string(key, value);
+            equal([model.usage.size, model.errors.size, model.previousThreshold.size, model.configFile], [0, 0, 0, configFile]);
+        }
+    } finally {
+        model.close();
+        prefs.set_string('usagestat-cli-path', path);
+        prefs.reset('usagestat-plugin-dir');
+    }
+});
 test('every bundled mark automatically becomes a Linux and Polybar default', () => {
     const model = new Model(prefs);
     const saved = prefs.get_string('provider-usage-settings');

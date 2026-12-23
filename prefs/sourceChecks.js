@@ -1,8 +1,9 @@
 // Checks whether a source works by reading its usage once.
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
-import {providerBaseId, providerKey} from '../core/config.js';
-import {runChecked, usagestatArgv} from './command.js';
+import {accountRequest} from '../core/cli.js';
+import {configPath, providerBaseId, providerKey} from '../core/config.js';
+import {runChecked, settingsBinary, usagestatArgv} from './command.js';
 import {_} from './i18n.js';
 import {isCustom} from './providerSetup.js';
 import {iconButton} from './widgets.js';
@@ -108,18 +109,21 @@ export class SourceChecks {
     }
 
     async _run(provider) {
-        const {stdout} = await runChecked(this._argv(provider), this._cancellable);
+        const {stdout} = isCustom(provider)
+            ? await runChecked(['bash', '-lc', provider.customCommand || ''], this._cancellable)
+            : await this._askCli(provider);
         return judge(stdout);
     }
 
-    _argv(provider) {
-        if (isCustom(provider))
-            return ['bash', '-lc', provider.customCommand || ''];
+    async _askCli(provider) {
         const source = provider.source || 'auto';
-        return usagestatArgv(this._settings, [
+        const {configFile, input} = await accountRequest(
+            provider, configPath(settingsBinary(this._settings)), this._cancellable);
+        const argv = usagestatArgv(this._settings, [
             'usage', '--provider', providerBaseId(provider),
             ...source === 'auto' ? [] : ['--source', source],
-        ], {json: true});
+        ], {json: true, configFile});
+        return runChecked(argv, this._cancellable, input);
     }
 }
 
