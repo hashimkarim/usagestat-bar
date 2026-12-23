@@ -167,10 +167,14 @@ export function readsTheSame(provider, other) {
 
 /**
  * The configuration `text` with only this account as it is saved now, or null
- * when its provider has no other. Fails when the account was removed, replaced or disabled.
+ * when its provider has no other. Fails when the account was removed, replaced or
+ * disabled, or when the text is not valid.
  */
 export function accountConfig(text, provider) {
     const config = parseConfig(text);
+    // What could not be read may be what disables it.
+    if (config.error)
+        throw new Error(`The usagestat configuration cannot be read. ${config.error}`);
     const accounts = config.providers.filter(other => providerBaseId(other) === providerBaseId(provider));
     const saved = accounts.find(other => providerKey(other) === providerKey(provider));
     if (!readsTheSame(provider, saved) || !isInUse(saved, config.providers))
@@ -203,23 +207,28 @@ export function parseConfigToml(text) {
     let target = {};
 
     const seen = new Set();
+    /** Where each provider starts. */
+    const lines = [];
+    const failAt = (line, reason) => {
+        config.error ??= `Line ${line}: ${reason}`;
+    };
 
     for (const {raw, line, table, path, value, error} of tomlStatements(text)) {
-        const fail = reason => {
-            config.error ??= `Line ${line}: ${reason}`;
-        };
+        const fail = reason => failAt(line, reason);
         if (error)
             fail(error);
         if (table)
             kind = table.path[0] === 'providers' ? 'providers' : 'otherTables';
+        if (table && kind === 'providers' && seen.has('providers'))
+            fail('providers is there twice');
         if (kind === 'providers') {
             try {
-                if (table)
+                if (table) {
                     target = providerTable(config.providers, table);
+                    lines[config.providers.length - 1] ??= line;
+                }
                 else if (path)
                     assignPath(target, path, value);
-                if (target.settings !== undefined && !isTable(target.settings))
-                    throw new SyntaxError('settings is not a table');
             } catch ({message}) {
                 fail(message);
             }
@@ -233,13 +242,29 @@ export function parseConfigToml(text) {
             config.refreshSec = Number(value);
             if (Number.isNaN(config.refreshSec))
                 fail('refreshSec is not a number');
-        } else if (key === 'pluginDirs' && Array.isArray(value))
-            config.pluginDirs = value;
-        else if (key === 'providers' && Array.isArray(value))
-            config.providers.push(...value);
-        else
+        } else if (key === 'pluginDirs') {
+            config.pluginDirs = Array.isArray(value) ? value : [value];
+            if (!Array.isArray(value) || value.some(path => typeof path !== 'string'))
+                fail('pluginDirs is not a list of folders');
+        } else if (key === 'providers') {
+            const listed = Array.isArray(value) ? value : [value];
+            if (!Array.isArray(value) || !listed.every(isTable))
+                fail('providers is not a list of tables');
+            config.providers.push(...listed.filter(isTable));
+            lines.push(...listed.filter(isTable).map(() => line));
+        } else {
             others[kind] += raw;
+        }
     }
+
+    config.providers.forEach(({id, enabled = true, settings = {}}, i) => {
+        if (typeof id !== 'string' || !id.trim())
+            failAt(lines[i], 'A provider has no id');
+        else if (typeof enabled !== 'boolean')
+            failAt(lines[i], `enabled of ${id} is neither true nor false`);
+        else if (!isTable(settings))
+            failAt(lines[i], `settings of ${id} is not a table`);
+    });
 
     for (const [name, kept] of Object.entries(others)) {
         if (kept.trim())

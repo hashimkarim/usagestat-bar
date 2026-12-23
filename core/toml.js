@@ -3,13 +3,27 @@
 const ESCAPES = {b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\x1b', '"': '"', '\\': '\\'};
 const BARE_KEY = /^[A-Za-z0-9_-]+$/;
 const DIGITS = String.raw`\d(?:_?\d)*`;
-const TIME = String.raw`\d\d:\d\d:\d\d(?:\.\d+)?`;
+const TIME = String.raw`\d\d:\d\d(?::\d\d(?:\.\d+)?)?`;
 const DATE_OR_NUMBER = new RegExp([
     String.raw`\d{4}-\d\d-\d\d(?:[Tt ]${TIME}(?:[Zz]|[+-]\d\d:\d\d)?)?`,
     TIME,
     '0x[\\da-fA-F](?:_?[\\da-fA-F])*|0o[0-7](?:_?[0-7])*|0b[01](?:_?[01])*',
     `[+-]?(?:(?:0|[1-9](?:_?\\d)*)(?:\\.${DIGITS})?(?:[eE][+-]?${DIGITS})?|inf|nan)`,
 ].map(pattern => `(?:${pattern})(?![\\w.:+-])`).join('|'), 'y');
+
+/** Whether the parts of a date or time are in range. True for a number, which has none. */
+function isInRange(literal) {
+    const date = /^(\d{4})-(\d\d)-(\d\d)/.exec(literal)?.slice(1).map(Number);
+    if (date) {
+        const [year, month, day] = date;
+        // Leap years repeat every 400 years; before the year 100 JavaScript counts from 1900.
+        const days = new Date(Date.UTC(2000 + year % 400, month, 0)).getUTCDate();
+        if (month < 1 || month > 12 || day < 1 || day > days)
+            return false;
+    }
+    return [...literal.matchAll(/(\d\d):(\d\d)(?::(\d\d))?/g)]
+        .every(([, hour, minute, second = 0]) => hour < 24 && minute < 60 && second < 60);
+}
 
 /** A number or date that JavaScript would write in another way, such as `1.0` or `0x1f`. */
 class TomlLiteral {
@@ -47,11 +61,15 @@ class TomlReader {
      * the end of the file neither.
      */
     * statements() {
+        let line = 1;
+        const countLines = (from, to) => {
+            line += this._text.slice(from, to).split('\n').length - 1;
+        };
         while (this._at < this._text.length) {
             const start = this._at;
             this._skip(/[\s]+|#.*/y);
             const from = this._at;
-            const line = this._text.slice(0, from).split('\n').length;
+            countLines(start, from);
             let statement = {};
             try {
                 if (from < this._text.length)
@@ -65,6 +83,7 @@ class TomlReader {
                 this._take(/.*\n?/y);
             }
             yield {raw: this._text.slice(start, this._at), line, ...statement};
+            countLines(from, this._at);
         }
     }
 
@@ -115,6 +134,8 @@ class TomlReader {
         if (word)
             return word === 'true';
         const literal = this._need(DATE_OR_NUMBER);
+        if (!isInRange(literal))
+            throw new SyntaxError(`${literal} does not exist`);
         return String(Number(literal)) === literal ? Number(literal) : new TomlLiteral(literal);
     }
 
@@ -142,8 +163,12 @@ class TomlReader {
         return text.replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([ \t\r]*\n\s*)|([^]))/g,
             (_match, byte, short, long, lineBreak, char) => {
                 const code = byte || short || long;
-                if (code)
-                    return String.fromCodePoint(parseInt(code, 16));
+                if (code) {
+                    const point = parseInt(code, 16);
+                    if (point >= 0xd800 && point <= 0xdfff)
+                        throw new SyntaxError(`${code} is half a character`);
+                    return String.fromCodePoint(point);
+                }
                 if (!lineBreak && !Object.hasOwn(ESCAPES, char))
                     throw new SyntaxError(`Unknown escape \\${char}`);
                 return lineBreak ? '' : ESCAPES[char];

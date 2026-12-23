@@ -90,6 +90,11 @@ test('each account of a provider is asked for with its own credentials', async (
     GLib.file_set_contents(configFile, formatConfigToml({providers: [{...command, enabled: false}]}));
     await rejects(() => fetchProviderUsage(command, null, {configFile}), /changed meanwhile/);
     await rejects(() => fetchProviderUsage(command, null, {configFile: `${configFile}.gone`}), /No such file/);
+    const mark = `${configFile}.ran`;
+    const marking = {...command, customCommand: `touch ${GLib.shell_quote(mark)}`};
+    GLib.file_set_contents(configFile, formatConfigToml({providers: [marking]}).replace('enabled = true', 'enabled = flase'));
+    await rejects(() => fetchProviderUsage(marking, null, {configFile}), /cannot be read. Line \d+/);
+    equal(GLib.file_test(mark, GLib.FileTest.EXISTS), false);
     GLib.file_set_contents(configFile, '[[providers]]\nid = "codex"\n');
     await rejects(() => fetchProviderUsage({id: 'zai', enabled: true}, null,
         {cliPath: `${root}/tests/fixtures/account-cli`, configFile}), /changed meanwhile/);
@@ -289,7 +294,18 @@ test('every way to write a configuration value is understood', () => {
         ['[[providers]]\napiKey = 123abc', /Line 2:/],
         ['[[providers]]\nsource = auto', /Line 2:/],
         ['[[providers]]\nid = "codex"\nid = "claude"', /Line 3: id is there twice/],
-        ['[[providers]]\nsettings = 1', /Line 2: settings is not a table/],
+        ['\n[[providers]]\nid = "a"\nsettings = 1', /Line 2: settings of a is not a table/],
+        ['\nproviders = [{id = "a", settings = 1}]', /Line 2: settings of a is not a table/],
+        ['providers = ["codex"]', /Line 1: providers is not a list of tables/],
+        ['providers = "codex"', /Line 1: providers is not a list of tables/],
+        ['providers = [{id = "a"}]\n[[providers]]\nid = "b"', /Line 2: providers is there twice/],
+        ['[[providers]]\nid = "a"\n[[providers]]\nenabled = true', /Line 3: A provider has no id/],
+        ['[[providers]]\nid = "a"\nenabled = "no"', /Line 1: enabled of a is neither/],
+        ['pluginDirs = "/a"', /Line 1: pluginDirs is not a list/],
+        ['pluginDirs = ["/a", 1]', /Line 1: pluginDirs is not a list/],
+        ['[[providers]]\nx = 2025-02-29', /Line 2:/],
+        ['[[providers]]\nx = 24:00:00', /Line 2:/],
+        ['[[providers]]\nx = "\\ud800"', /Line 2:/],
         ['[[providers]]\nsettings.x = 1.0\n[providers.settings.x]\ny = 2', /Line 3: x already has a value/],
         ['[[providers]]\nsettings = {a = 1}\n[providers.settings]\nb = 2', /Line 3: settings already has a value/],
         ['[[providers]]\nsettings.a = 1\n[providers.settings]\nb = 2', /Line 3: settings is there twice/],
@@ -304,9 +320,9 @@ test('every way to write a configuration value is understood', () => {
     ])
         assert(error.test(parseConfigToml(text).error), `${text}: ${parseConfigToml(text).error}`);
     equal([valueOf('"a\\x41\\e"'), valueOf('"C:\\\\work"'), valueOf('"\"\"\r\nfoo\r\nbar\"\"\"')], ['aA\x1b', 'C:\\work', 'foo\r\nbar']);
-    const nested = parseConfigToml('[[providers]]\nsettings.a = 1\nsettings.b = 2\n[providers.settings.c]\nd = 3\n'
+    const nested = parseConfigToml('[[providers]]\nid = "x"\nsettings.a = 1\nsettings.b = 2\n[providers.settings.c]\nsettings = 3\n'
         + '[[providers.models]]\nid = "x"\n[[providers.models]]\nid = "y"');
-    equal([nested.error, nested.providers], [undefined, [{settings: {a: 1, b: 2, c: {d: 3}}, models: [{id: 'x'}, {id: 'y'}]}]]);
+    equal([nested.error, nested.providers], [undefined, [{id: 'x', settings: {a: 1, b: 2, c: {settings: 3}}, models: [{id: 'x'}, {id: 'y'}]}]]);
     // Numbers and dates keep their type.
     const values = ['5', '-2.5', '1.0', '1_000', '1e-3', '6.02E+23', '0x1f', '0o17', '0b11', '+7', '-inf', 'nan',
         '9007199254740993', '2026-12-23', '2026-12-23T01:02:03.5+01:00', '2026-12-23 01:02:03Z', '07:30:00'];

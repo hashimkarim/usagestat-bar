@@ -101,6 +101,11 @@ export async function accountRequest(provider, configFile, cancellable) {
     return {configFile: input === null ? configFile : '/dev/stdin', input};
 }
 
+/** Fails when a provider was edited, disabled or removed since. For before running its own command. */
+export async function checkSaved(provider, configFile, cancellable) {
+    accountConfig(await readText(configFile, cancellable), provider);
+}
+
 /**
  * Reads one provider's usage. A caller that has already looked for the CLI passes
  * `binary`, null when there is none; otherwise it is looked for at `cliPath`.
@@ -110,9 +115,8 @@ export async function fetchProviderUsage(provider, cancellable, options = {}) {
     const pluginDir = (options.pluginDir ?? '').trim();
     const providerId = providerBaseId(provider);
     if (provider?.customCommand || provider?.custom === true || provider?.source === 'custom') {
-        // It may have been disabled or removed while this request waited.
         if (configFile)
-            accountConfig(await readText(configFile, cancellable), provider);
+            await checkSaved(provider, configFile, cancellable);
         return fetchCustomCommandUsage(provider, cancellable);
     }
 

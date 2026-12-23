@@ -310,6 +310,12 @@ app.connect('activate', () => {
                 GLib.file_set_contents(file, commented);
                 new ProvidersPage(prefs).close();
                 equal(await setup.load(), true);
+                // Not even when a plugin was installed. It is saved with the next edit.
+                setup.manifests = new Map([['fixture-new', {id: 'fixture-new'}]]);
+                setup._addFound();
+                equal(at('fixture-new').enabled, false);
+                setup.providers.splice(setup.providers.indexOf(at('fixture-new')), 1);
+                equal(await setup.load(), true);
                 setup.assign(at('claude'), 'region', '');
                 equal(new TextDecoder().decode(GLib.file_get_contents(file)[1]), commented);
                 Gio.File.new_for_path(file).delete(null);
@@ -480,6 +486,20 @@ app.connect('activate', () => {
                 equal(await Promise.all(answers), accounts.map(account => account === withKey ? 'ok' : 'No API key'));
                 page.setup.assign(withKey, 'apiKey', '');
             }
+            // A command is only run while it is saved like this.
+            const mark = `${GLib.get_tmp_dir()}/usagestat-ran-${GLib.uuid_string_random()}`;
+            const command = {id: 'fixture-command', enabled: true, source: 'custom', customCommand: `touch ${mark}; echo '{}'`};
+            const ran = async () => {
+                await sources._run(command).catch(() => {});
+                const file = Gio.File.new_for_path(mark);
+                return file.query_exists(null) && file.delete(null);
+            };
+            equal(await ran(), false);
+            page.setup.add(command);
+            equal(await ran(), true);
+            page.setup.setEnabled(command, false);
+            equal(await ran(), false);
+            page.setup.remove('fixture-command');
             const said = [];
             const run = page._checks._run;
             page._checks._run = async provider => { said.push(providerKey(provider)); return {state: 'ok', message: ''}; };

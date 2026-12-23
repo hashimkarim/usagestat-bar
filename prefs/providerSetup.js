@@ -94,6 +94,7 @@ export class ProviderSetup {
             return Object.assign(kept, provider);
         });
         this.config = {...saved, providers};
+        this._addFound();
         return true;
     }
 
@@ -233,6 +234,15 @@ export class ProviderSetup {
         return source === 'auto' ? this.manifestOf(provider)?.autoMode || 'auto' : source;
     }
 
+    /** Lists the CLI's new providers. They are saved with the next edit, not only for having been found. */
+    _addFound() {
+        const known = new Set(this.providers.map(({id}) => id));
+        for (const id of this.manifests.keys()) {
+            if (id && !known.has(id))
+                this.providers.push({id, enabled: false, ...DEFAULT_HIDDEN_IDS.has(id) ? {hidden: true} : {}});
+        }
+    }
+
     /** Asks the CLI for its providers and adds the ones that are new. Returns whether it answered. */
     async load() {
         const {_binary, _pluginDir} = this;
@@ -253,13 +263,7 @@ export class ProviderSetup {
         this._setManifests(new Map(found.map(manifest => [manifest.id, manifest])));
         // It may have been installed only now.
         this.bundledIds = bundledProviderIds(settingsBinary(this._settings));
-        this._edit(() => {
-            const known = new Set(this.providers.map(({id}) => id));
-            for (const id of this.manifests.keys()) {
-                if (id && !known.has(id))
-                    this.providers.push({id, enabled: false, ...DEFAULT_HIDDEN_IDS.has(id) ? {hidden: true} : {}});
-            }
-        });
+        this._addFound();
         return true;
     }
 }

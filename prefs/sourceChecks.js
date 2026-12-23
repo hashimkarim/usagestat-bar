@@ -1,9 +1,9 @@
 // Checks whether a source works by reading its usage once.
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
-import {accountRequest} from '../core/cli.js';
+import {accountRequest, checkSaved} from '../core/cli.js';
 import {configPath, isInUse, providerBaseId, providerKey} from '../core/config.js';
-import {runChecked, settingsBinary, usagestatArgv} from './command.js';
+import {runChecked, settingsBinary, settingsPluginDir, usagestatArgv} from './command.js';
 import {_} from './i18n.js';
 import {isCustom} from './providerSetup.js';
 import {iconButton} from './widgets.js';
@@ -109,16 +109,22 @@ export class SourceChecks {
     }
 
     async _run(provider) {
-        const {stdout} = isCustom(provider)
-            ? await runChecked(['bash', '-lc', provider.customCommand || ''], this._cancellable)
-            : await this._askCli(provider);
+        const {stdout} = isCustom(provider) ? await this._runCommand(provider) : await this._askCli(provider);
         return judge(stdout);
+    }
+
+    async _runCommand(provider) {
+        await checkSaved(provider, configPath(settingsBinary(this._settings)), this._cancellable);
+        return runChecked(['bash', '-lc', provider.customCommand || ''], this._cancellable);
     }
 
     async _askCli(provider) {
         const source = provider.source || 'auto';
-        const {configFile, input} = await accountRequest(
-            provider, configPath(settingsBinary(this._settings)), this._cancellable);
+        const binary = settingsBinary(this._settings);
+        const pluginDir = settingsPluginDir(this._settings);
+        const {configFile, input} = await accountRequest(provider, configPath(binary), this._cancellable);
+        if (binary !== settingsBinary(this._settings) || pluginDir !== settingsPluginDir(this._settings))
+            throw new Error(_('Another CLI or plugin folder was chosen meanwhile.'));
         const argv = usagestatArgv(this._settings, [
             'usage', '--provider', providerBaseId(provider),
             ...source === 'auto' ? [] : ['--source', source],
