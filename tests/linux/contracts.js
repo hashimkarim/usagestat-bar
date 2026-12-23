@@ -90,10 +90,11 @@ test('the development CLI does not show the readings of the stable one', () => {
         model.usage.set('codex', {usage});
         model.errors.set('claude', 'An old error');
         model.previousThreshold.set('codex', 'normal');
+        model.manifests.set('codex', {});
         model.reload();
         equal(model.usage.size, 1);
         prefs.set_string('usagestat-cli-path', developer);
-        equal([model.usage.size, model.errors.size, model.previousThreshold.size], [0, 0, 0]);
+        equal([model.usage.size, model.errors.size, model.previousThreshold.size, model.manifests.size], [0, 0, 0, 0]);
     } finally {
         model.close();
         prefs.set_string('usagestat-cli-path', path);

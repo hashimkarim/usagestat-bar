@@ -130,6 +130,7 @@ export class Model {
             }
             if (['usagestat-cli-path', 'usagestat-plugin-dir'].includes(key)) {
                 this.cancellable.cancel();
+                this.manifests.clear();
                 this.pendingRefresh = true;
                 if (!this.loading) this.refresh();
             }
