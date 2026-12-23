@@ -7,7 +7,7 @@ import {providerDisplayName, providerKey} from '../core/config.js';
 import {httpsUrl} from '../hub/address.js';
 import {nextRefreshText, updatedText} from './format.js';
 import {ProviderSection} from './providerSection.js';
-import {snapshotError, stateColor} from './snapshots.js';
+import {stateColor} from './snapshots.js';
 import {column, dot, fillWidth, iconButton, label, separator, wrappedLabel} from './widgets.js';
 
 const {CENTER} = Clutter.ActorAlign;
@@ -162,25 +162,27 @@ export class PopupView {
     }
 
     _details() {
-        const {active, activeId} = this.store;
+        const {active} = this.store;
         if (!active)
             return this._emptyMessage();
         if (this.store.cliMissing && !this.store.loading) {
-            return this._message(_('usagestat CLI not found'),
+            const message = this._message(_('usagestat CLI not found'),
                 _('Install usagestat, add it to PATH, or set USAGESTAT_CLI before GNOME Shell starts.'));
+            // Custom commands work without it.
+            return [...message, ...this._accounts(key => this.store.usage.has(key))];
         }
         const section = new ProviderSection(this, active);
         if (section.isWaiting)
             return section.waiting();
-        const actors = section.actors([this._clock()]);
-        const snapshot = this.store.usage.get(activeId);
-        // Accounts of a provider that failed as a whole have nothing to add.
-        if (this.store.errors.has(activeId) || snapshotError(snapshot) && !snapshot.hub)
-            return actors;
-        const accounts = this.store.accountsOf(activeId)
+        return [...section.actors([this._clock()]), ...this._accounts()];
+    }
+
+    /** The other accounts in the open tab. Each has its own credentials, so one can fail alone. */
+    _accounts(isShown = () => true) {
+        return this.store.accountsOf(this.store.activeId)
+            .filter(account => isShown(providerKey(account)))
             .map(account => new ProviderSection(this, account))
             .flatMap(account => [separator(), ...account.isWaiting ? account.waitingInTab() : account.actors()]);
-        return [...actors, ...accounts];
     }
 
     _clock() {

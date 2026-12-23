@@ -129,6 +129,7 @@ export class Model {
                 this.hub.reset();
                 for (const map of [this.usage, this.errors, this.previousThreshold, this.manifests]) map.clear();
                 this.reload();
+                this.pendingRefresh = false;
                 this.refresh();
             }
             if (['usagestat-cli-path', 'usagestat-plugin-dir'].includes(key) && this.source === 'local') {

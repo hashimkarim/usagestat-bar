@@ -415,6 +415,22 @@ test('a provider given another source drops its old usage at once and ignores th
     }
 });
 
+test('a refresh waiting for the local one is dropped when another usage source is chosen', async () => {
+    const model = new Model(prefs);
+    try {
+        const running = model.refresh();
+        model.refresh();
+        assert(model.pendingRefresh, 'Another refresh waits');
+        let asked = 0;
+        model.hub.refresh = async () => { asked++; };
+        prefs.set_string('usage-source', 'hub');
+        await running;
+        equal([asked, model.pendingRefresh], [1, false]);
+    } finally {
+        model.close();
+        prefs.reset('usage-source');
+    }
+});
 test('a configuration change just before another usage source is chosen refreshes nothing', () => {
     const model = new Model(prefs);
     try {

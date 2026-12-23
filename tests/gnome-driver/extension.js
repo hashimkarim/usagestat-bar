@@ -300,6 +300,27 @@ export default class BaselineDriver extends Extension {
             writeJson(GLib.getenv('USAGESTAT_FIXTURE_STATE'), {scenario: 'normal'});
             await app._indicator.refresh();
         });
+        await check('an account is shown when the provider whose tab it is in failed', async () => {
+            const {store} = app._indicator;
+            const {usage, errors, _binary} = store;
+            const shown = () => [popup().includes('Fixture work account'), popup().some(text => /\d%/.test(text))];
+            try {
+                store.usage = new Map([['codex:fixture-work', usage.get('codex:fixture-work')]]);
+                store.errors = new Map([['codex', 'The session expired']]);
+                app._indicator.update();
+                equal([popup().includes('The session expired'), ...shown()], [true, true, true]);
+                // A custom command works without the CLI.
+                store._binary = null;
+                app._indicator.update();
+                equal([popup().includes('usagestat CLI not found'), ...shown()], [true, true, true]);
+                store.usage = new Map();
+                app._indicator.update();
+                equal(shown(), [false, false]);
+            } finally {
+                Object.assign(store, {usage, errors, _binary});
+                app._indicator.update();
+            }
+        });
         await check('waiting for usage shows placeholders once and a line for each account', async () => {
             const {store} = app._indicator;
             const {usage} = store;
