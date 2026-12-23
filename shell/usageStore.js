@@ -1,6 +1,8 @@
 import Gio from 'gi://Gio';
 import {fetchProviderManifests, fetchProviderUsage, locateUsagestat} from '../core/cli.js';
-import {configPath, enabledProviders, providerBaseId, providerDisplayName, providerKey, usageSource} from '../core/config.js';
+import {
+    configPath, enabledProviders, providerBaseId, providerDisplayName, providerKey, readsTheSame, usageSource,
+} from '../core/config.js';
 import {HubSource} from '../hub/source.js';
 import {hubProvider} from '../hub/store.js';
 import {hasLocalConfig, loadConfig, watchConfig} from './localConfig.js';
@@ -8,12 +10,6 @@ import {ThresholdAlerts} from './thresholdAlerts.js';
 import {windowLabels} from './usageWindows.js';
 
 const isExternalCommand = provider => provider.customCommand || provider.custom || provider.source === 'custom';
-
-/** Whether both read the same usage, so that a reading of one also holds for the other. */
-const readsTheSame = (provider, other) => other !== null
-    && providerBaseId(provider) === providerBaseId(other)
-    && (provider.source || 'auto') === (other.source || 'auto')
-    && (provider.customCommand || '') === (other.customCommand || '');
 
 /**
  * The enabled providers and their latest usage, from the local CLI or a hub.

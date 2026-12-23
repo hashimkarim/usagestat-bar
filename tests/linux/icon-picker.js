@@ -292,7 +292,7 @@ app.connect('activate', () => {
         }
         {
             const slow = Gio.File.new_for_path(`${GLib.get_tmp_dir()}/usagestat-cookies-${GLib.uuid_string_random()}`);
-            slow.replace_contents(`#!/bin/sh\ncase " $* " in *" auth "*) sleep 0.5; echo '{"cookieHeader": "a=b"}';; *) exec ${GLib.shell_quote(fixture)} "$@";; esac\n`,
+            slow.replace_contents(`#!/bin/sh\ncase " $* " in *" auth "*) touch "$0-runs"; sleep 0.5; echo '{"cookieHeader": "a=b"}';; *) exec ${GLib.shell_quote(fixture)} "$@";; esac\n`,
                 null, false, Gio.FileCreateFlags.NONE, null);
             slow.set_attribute_uint32('unix::mode', 0o700, Gio.FileQueryInfoFlags.NONE, null);
             const codex = page.setup.providers.find(p => providerKey(p) === 'codex');
@@ -318,6 +318,21 @@ app.connect('activate', () => {
                 page.showError = heading => messages.push(heading);
                 const session = new WebSession(page, prefs, page.setup, {...codex});
                 await session.importCookies(() => messages.push('imported'));
+                for (const [gone, shown] of [[false, ['Could not import cookies']], [true, []]]) {
+                    const cancellable = new Gio.Cancellable();
+                    const failures = [];
+                    const setup = {providers: [codex], load: () => page.setup.load()};
+                    const started = Gio.File.new_for_path(`${slow.get_path()}-runs`);
+                    if (started.query_exists(null)) started.delete(null);
+                    const running = new WebSession({cancellable, showError: heading => failures.push(heading)}, prefs, setup, codex)
+                        .importCookies(() => failures.push('imported'));
+                    await wait(() => started.query_exists(null));
+                    if (gone) setup.providers = [];
+                    cancellable.cancel();
+                    await running;
+                    started.delete(null);
+                    equal(failures, shown);
+                }
                 page.setup.manifests = new Map();
                 prefs.set_string('usagestat-cli-path', '/missing/usagestat');
                 await session.importCookies(() => messages.push('imported'));

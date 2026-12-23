@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import System from 'system';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import {fetchProviderUsage, normalizeBackendSnapshot} from '../../core/cli.js';
+import {loadConfig, saveConfig} from '../../core/localSetup.js';
 import {assert, equal} from '../assert.js';
 import {settings, ROOT} from '../../platforms/linux/settings.js';
 import {Model, selectedUsage, panelProviders, thresholds, thresholdAt, windows, resetText, safeUrl} from '../../platforms/linux/model.js';
@@ -311,6 +312,66 @@ test('tray appearance selects logo fills, meters and percentage labels', () => {
     const numeric=traySvg({...provider,percent:100},{style:'percentage'});
     assert(numeric.includes('>100<') && numeric.includes('>%</tspan>'));
     assert(!traySvg({...provider,percent:null},{style:'percentage'}).includes('>%</tspan>'));
+});
+
+test('a provider given another source drops its old usage at once and ignores the request still running', async () => {
+    const dir = `${GLib.get_user_cache_dir()}/sources-${GLib.uuid_string_random()}`;
+    GLib.mkdir_with_parents(dir, 0o700);
+    const at = name => `${dir}/${name}`;
+    const exists = name => GLib.file_test(at(name), GLib.FileTest.EXISTS);
+    const until = async (condition, what) => {
+        for (let tries = 0; !condition(); tries++) {
+            assert(tries < 400, `Timed out: ${what}`);
+            await new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 25, () => { resolve(); return GLib.SOURCE_REMOVE; }));
+        }
+    };
+    // Tells that it runs, then waits until the test lets it end.
+    const held = (name, end) => `touch '${at(name)}-runs'; until [ -e '${at(name)}-ends' ]; do sleep 0.02; done; ${end}`;
+    const reading = percent => `echo '{"usage":{"primary":{"usedPercent":${percent}}}}'`;
+    const cli = at('usagestat');
+    GLib.file_set_contents(cli, `#!/bin/sh\ncase " $* " in *" usage "*) ${held('cli', '')};; esac\nexec ${GLib.shell_quote(`${ROOT}/tests/fixtures/usagestat`)} "$@"\n`);
+    GLib.chmod(cli, 0o700);
+    const saved = loadConfig();
+    const custom = command => ({id: 'codex', enabled: true, source: 'custom', customCommand: command});
+    try {
+        prefs.set_string('usagestat-cli-path', cli);
+        for (const [name, old] of [
+            ['reading', custom(held('reading', reading(80)))],
+            ['failure', custom(held('failure', 'exit 1'))],
+            ['cli', {id: 'codex', enabled: true}],
+        ]) {
+            saveConfig({...saved, providers: [old]});
+            const seen = [];
+            let replaced = false;
+            const model = new Model(prefs, () => {
+                if (replaced) seen.push([model.usage.get('codex')?.usage.primary.usedPercent, model.errors.get('codex')]);
+            });
+            try {
+                model.usage.set('codex', {usage});
+                model.errors.set('codex', 'old error');
+                model.previousThreshold.set('codex', 'warning');
+                const refreshed = model.refresh();
+                await until(() => exists(`${name}-runs`), `${name} runs`);
+                saveConfig({...saved, providers: [custom(held(`${name}-new`, reading(40)))]});
+                await until(() => !model.usage.has('codex'), `${name} is dropped while it still runs`);
+                replaced = true;
+                equal([model.errors.size, model.previousThreshold.size, model.loading], [0, 0, true]);
+                GLib.file_set_contents(at(`${name}-ends`), '');
+                await refreshed;
+                await until(() => exists(`${name}-new-runs`), `the new source of ${name} runs`);
+                assert(seen.length > 0 && seen.every(([percent, error]) => percent === undefined && error === undefined),
+                    `Shown from the old source of ${name}: ${JSON.stringify(seen)}`);
+                GLib.file_set_contents(at(`${name}-new-ends`), '');
+                await until(() => model.usage.has('codex') && !model.loading, `${name} is read again`);
+                equal(model.usage.get('codex').usage.primary.usedPercent, 40);
+            } finally {
+                model.close();
+            }
+        }
+    } finally {
+        saveConfig(saved);
+        prefs.set_string('usagestat-cli-path', `${ROOT}/tests/fixtures/usagestat`);
+    }
 });
 
 const loop=new GLib.MainLoop(null,false);

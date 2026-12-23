@@ -142,6 +142,14 @@ export function providerDisplayName(provider) {
     return provider.displayName || PROVIDER_NAMES[providerBaseId(provider)] || providerBaseId(provider) || 'AI';
 }
 
+/** Whether both read the same usage, so that a reading of one also holds for the other. */
+export function readsTheSame(provider, other) {
+    return Boolean(other)
+        && providerBaseId(provider) === providerBaseId(other)
+        && (provider.source || 'auto') === (other.source || 'auto')
+        && (provider.customCommand || '') === (other.customCommand || '');
+}
+
 export function makeProviderInstanceId(id) {
     return `${id}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }

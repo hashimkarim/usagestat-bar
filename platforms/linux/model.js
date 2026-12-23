@@ -2,7 +2,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {fetchProviderUsage, fetchProviderManifests, normalizeBackendSnapshot} from '../../core/cli.js';
 import {findAiUsage, loadConfig, selectedSource} from '../../core/localSetup.js';
-import {configPath, enabledProviders, providerKey, providerDisplayName} from '../../core/config.js';
+import {configPath, enabledProviders, providerKey, providerDisplayName, readsTheSame} from '../../core/config.js';
 import {HubSource} from '../../hub/source.js';
 import {hubProvider} from '../../hub/store.js';
 import {hubNotes} from '../../hub/readings.js';
@@ -158,7 +158,12 @@ export class Model {
         if (configFile !== this.configFile)
             for (const map of [this.usage, this.errors, this.previousThreshold]) map.clear();
         this.configFile = configFile;
+        const previous = this.providers || [];
         this.providers = enabledProviders(loadConfig(binary));
+        for (const provider of previous) {
+            if (this.isCurrent(provider)) continue;
+            for (const map of [this.usage, this.errors, this.previousThreshold]) map.delete(providerKey(provider));
+        }
         this.chooseActive();
         if (this.monitoredPath !== this.configFile) {
             this.monitor?.cancel();
@@ -168,12 +173,19 @@ export class Model {
                 if (this.debounce) GLib.source_remove(this.debounce);
                 this.debounce = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => {
                     this.debounce = 0;
+                    this.reload();
+                    this.emit();
                     this.pendingRefresh = true;
                     this.refresh();
                     return GLib.SOURCE_REMOVE;
                 });
             });
         }
+    }
+
+    /** Whether usage read for this provider still belongs to it. */
+    isCurrent(provider) {
+        return readsTheSame(provider, this.providers.find(p => providerKey(p) === providerKey(provider)));
     }
 
     chooseActive() {
@@ -220,8 +232,10 @@ export class Model {
                 while (queue.length && !cancellable.is_cancelled()) {
                     const provider = queue.shift();
                     const key = providerKey(provider);
+                    // The provider can be removed or given another source meanwhile.
+                    const isOutdated = () => cancellable.is_cancelled() || !this.isCurrent(provider);
+                    if (isOutdated()) continue;
                     const publish = snapshot => {
-                        if (cancellable.is_cancelled() || this.closed) return;
                         snapshot = normalizeBackendSnapshot(snapshot, provider.id);
                         this.usage.set(key, snapshot);
                         this.errors.delete(key);
@@ -230,16 +244,17 @@ export class Model {
                     };
                     try {
                         const snapshot = await fetchProviderUsage(provider, cancellable, {...options, onUsage: partial => {
+                            if (isOutdated()) return;
                             // Retain existing totals during refresh so the cost
                             // section does not disappear while new totals load.
                             const cost = partial.usage?.costSummary || this.usage.get(key)?.usage?.costSummary;
                             publish({...partial, usage: {...partial.usage, costSummary: cost}});
                             this.emit();
                         }});
-                        if (cancellable.is_cancelled()) break;
+                        if (isOutdated()) continue;
                         publish(snapshot);
                     } catch (error) {
-                        if (cancellable.is_cancelled()) break;
+                        if (isOutdated()) continue;
                         this.errors.set(key, error.message || String(error));
                     }
                     this.emit();
