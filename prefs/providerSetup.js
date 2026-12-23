@@ -45,14 +45,18 @@ export class ProviderSetup {
 
     _load() {
         this.config = loadConfig(this._binary);
-        /** What the file said when it was last read or written here. */
+        /** What the file said when it was last read or written here. Null when it is gone. */
         this._known = formatConfigToml(this.config);
     }
 
+    /** Writes the file only when it would say something else, because comments are lost. */
     save() {
         this.providers.sort((a, b) => isEnabled(b) - isEnabled(a));
+        const text = formatConfigToml(this.config);
+        if (text === this._known)
+            return;
         saveConfig(this.config, this._binary);
-        this._known = formatConfigToml(this.config);
+        this._known = text;
     }
 
     /**
@@ -61,7 +65,11 @@ export class ProviderSetup {
      */
     _takeOver() {
         const saved = savedConfig(this._binary);
-        if (!saved || formatConfigToml(saved) === this._known)
+        const text = saved && formatConfigToml(saved);
+        if (text === this._known)
+            return false;
+        this._known = text;
+        if (!saved)
             return false;
         const current = new Map(this.providers.map(provider => [providerKey(provider), provider]));
         const providers = saved.providers.map(provider => {
@@ -133,6 +141,9 @@ export class ProviderSetup {
     setEnabled(provider, enabled) {
         this._edit(() => {
             provider.enabled = enabled;
+            // Another program can have hidden it while its switch was shown here.
+            if (enabled)
+                delete provider.hidden;
         });
     }
 

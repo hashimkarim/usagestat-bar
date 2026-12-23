@@ -74,6 +74,12 @@ app.connect('activate', () => {
             GLib.chmod(listing, 0o700);
             prefs.set_string('usagestat-cli-path', listing);
             await wait(() => all(plugins).some(w => w instanceof Gtk.Label && w.label === message));
+            if (answer === '[]') {
+                // Its plugins were there before.
+                page.setup.manifests = new Map([['codex', {id: 'codex'}]]);
+                button(plugins, 'Rescan plugin folder').emit('clicked');
+                await wait(() => page.setup.manifests.size === 0);
+            }
             Gio.File.new_for_path(listing).delete(null);
         }
         prefs.set_string('usagestat-cli-path', fixture);
@@ -296,6 +302,19 @@ app.connect('activate', () => {
                     act();
                     equal(saved('cursor').displayName, name, `${act}`);
                 }
+                edit(next => { Object.assign(next.providers.find(p => p.id === 'claude'), {enabled: false, hidden: true}); });
+                setup.setEnabled(at('claude'), true);
+                equal([saved('claude').enabled, saved('claude').hidden], [true, undefined]);
+                // Without a change nothing is written, so comments stay.
+                const commented = `# Mine\n${new TextDecoder().decode(GLib.file_get_contents(file)[1])}`;
+                GLib.file_set_contents(file, commented);
+                new ProvidersPage(prefs).close();
+                equal(await setup.load(), true);
+                setup.assign(at('claude'), 'region', '');
+                equal(new TextDecoder().decode(GLib.file_get_contents(file)[1]), commented);
+                Gio.File.new_for_path(file).delete(null);
+                setup.assign(at('claude'), 'region', '');
+                equal(saved('claude').displayName, 'Edited here');
                 // A file that cannot be read is not replaced.
                 const encoder = new TextEncoder();
                 for (const [unreadable, reason] of [

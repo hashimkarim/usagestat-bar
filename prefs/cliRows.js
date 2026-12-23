@@ -181,7 +181,7 @@ function defaultPluginDir(binary) {
     return GLib.file_test(shared, GLib.FileTest.IS_DIR) ? shared : `${GLib.get_user_data_dir()}/${name}/plugins`;
 }
 
-/** `rescanned` is called after the user asked for a new scan and it found providers. */
+/** `rescanned` is called after the user asked for a new scan and the CLI answered. */
 export function pluginSection(page, settings, rescanned) {
     const section = new PathSection(page, settings, {
         key: 'usagestat-plugin-dir',
@@ -214,13 +214,14 @@ export function pluginSection(page, settings, rescanned) {
         }
         if (!Array.isArray(providers))
             return {status: ['error', _('Failed to parse output')]};
+        const afterwards = requested ? rescanned : null;
         if (!providers.length)
-            return {status: ['warning', _('No providers found')]};
+            return {status: ['warning', _('No providers found')], afterwards};
         const count = `${providers.length} ${providers.length === 1 ? _('provider') : _('providers')}`;
         return {
             status: ['success', count],
             subtitle: `${count} · ${path}${chosen ? ` ${_('(override)')}` : ''}`,
-            afterwards: requested ? rescanned : null,
+            afterwards,
         };
     });
     return section.row;
