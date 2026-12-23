@@ -68,7 +68,7 @@ export class Logos {
     /** Finds a provider's artwork as {path, svg}: the user's own image, the library's or the plugin's. */
     async artwork(provider) {
         const color = this._display.neutralColor;
-        if (provider.iconPath) {
+        if (GLib.path_is_absolute(provider.iconPath ?? '')) {
             const file = await readOrNull(() => readFile(provider.iconPath, this._cancellable));
             const svg = file ? customIconSvgFromBytes(file.bytes, color) : '';
             if (svg)

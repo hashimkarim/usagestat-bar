@@ -130,6 +130,9 @@ export class ProviderSetup {
     /** Asks the CLI for its providers and adds the ones that are new. Returns whether it answered. */
     async load() {
         const {_binary, _pluginDir} = this;
+        // Another CLI may have been installed since; `changeCli` must switch to its configuration first.
+        if (configPath(settingsBinary(this._settings)) !== configPath(_binary))
+            return false;
         let found;
         try {
             const {stdout} = await runChecked(usagestatArgv(this._settings, ['list'], {json: true}), this._cancellable);

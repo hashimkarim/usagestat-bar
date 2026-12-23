@@ -45,6 +45,11 @@ export class WebSession {
             || '';
     }
 
+    /** Shows the provider's rows again when they were replaced during an import. */
+    redraw() {
+        this._page.redrawProvider(this._provider);
+    }
+
     openLogin() {
         this._page.openUri(this.loginUrl);
     }
@@ -61,6 +66,9 @@ export class WebSession {
                 throw new Error(stderr.trim() || _('No cookies were imported.'));
             const result = parseFirst(stdout);
             const cookies = result?.cookieHeader || result?.cookie_header;
+            // The provider may be gone after another CLI was chosen or it was deleted.
+            if (!this._setup.providers.includes(this._provider))
+                return;
             if (status === 0 && cookies)
                 imported(cookies);
             else if (status !== 0 && [result?.error, result?.error?.code].includes('SESSION_NOT_FOUND'))

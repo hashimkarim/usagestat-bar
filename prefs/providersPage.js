@@ -14,9 +14,13 @@ import {boxedList, buttonRow, dragHandle, entryRow, makeDraggable, textButton} f
 
 const byName = (a, b) => providerDisplayName(a).localeCompare(providerDisplayName(b));
 
-const statusText = provider => isCustom(provider)
-    ? _('Enabled, custom CLI source')
-    : _('Enabled, %s source').format(provider.source || 'auto');
+function statusText(provider) {
+    if (provider.enabled === false)
+        return _('Disabled');
+    return isCustom(provider)
+        ? _('Enabled, custom CLI source')
+        : _('Enabled, %s source').format(provider.source || 'auto');
+}
 
 function childrenOf(list) {
     const children = [];
@@ -188,7 +192,7 @@ class UsageStatProvidersPage extends ProviderListPage {
         const key = providerKey(provider);
         const isEnabled = provider.enabled !== false;
         const parts = this._sourceRow(provider, {
-            subtitle: isEnabled ? statusText(provider) : _('Disabled'),
+            subtitle: statusText(provider),
             expanded: expandedKey ? expandedKey === key : isEnabled && providerBaseId(provider) === 'codex',
         });
         const {row, listRow} = parts;

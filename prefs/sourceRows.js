@@ -156,7 +156,10 @@ export class SourceRows {
         row.add_suffix(iconButton('folder-download-symbolic', _('Import browser cookies'),
             () => this._session.importCookies(cookies => {
                 entry.text = cookies;
-                this._status.recheck();
+                if (entry.get_root())
+                    this._status.recheck();
+                else
+                    this._session.redraw();
             }), ['suggested-action']));
         return row;
     }

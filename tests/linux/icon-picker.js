@@ -287,6 +287,37 @@ app.connect('activate', () => {
             page.render();
             checks.push('a custom command is saved once it is confirmed, not while it is typed');
         }
+        {
+            const slow = Gio.File.new_for_path(`${GLib.get_tmp_dir()}/usagestat-cookies-${GLib.uuid_string_random()}`);
+            slow.replace_contents(`#!/bin/sh\ncase " $* " in *" auth "*) sleep 0.5; echo '{"cookieHeader": "a=b"}';; *) exec ${GLib.shell_quote(fixture)} "$@";; esac\n`,
+                null, false, Gio.FileCreateFlags.NONE, null);
+            slow.set_attribute_uint32('unix::mode', 0o700, Gio.FileQueryInfoFlags.NONE, null);
+            const codex = page.setup.providers.find(p => providerKey(p) === 'codex');
+            const subtitle = () => provider(page, 'codex').child.subtitle;
+            try {
+                prefs.set_string('usagestat-cli-path', slow.get_path());
+                await wait(() => page.setup.manifests.size === 2);
+                codex.enabled = false;
+                page.render('codex');
+                const mode = row(provider(page, 'codex'), 'Mode');
+                mode.selected = [...Array(mode.model.get_n_items()).keys()].find(i => mode.model.get_string(i) === 'web');
+                equal([codex.source, subtitle()], ['web', 'Disabled']);
+                codex.enabled = true;
+                page.render('codex');
+                const header = () => all(row(provider(page, 'codex'), 'Cookie header')).find(w => w instanceof Gtk.PasswordEntry);
+                button(row(provider(page, 'codex'), 'Cookie header'), 'Import browser cookies').emit('clicked');
+                page.render('codex');
+                await wait(() => codex.cookieHeader === 'a=b');
+                equal(header().text, 'a=b');
+            } finally {
+                page.setup.assign(codex, 'cookieHeader', '');
+                page.setup.assign(codex, 'source', undefined);
+                prefs.set_string('usagestat-cli-path', fixture);
+                slow.delete(null);
+            }
+            await wait(() => page.setup.manifests.size === 2);
+            checks.push('imported cookies are shown when the rows were drawn again meanwhile');
+        }
         const bundled = {id: 'fixture-bundled', enabled: false};
         const extension = {id: 'fixture-extension', enabled: false};
         const customSource = {id: 'fixture-custom', enabled: false, customCommand: 'echo custom'};
