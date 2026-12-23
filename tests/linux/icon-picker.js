@@ -233,8 +233,14 @@ app.connect('activate', () => {
             equal(modes(), ['auto', 'api']);
             const form = row(page, 'Add Provider Source');
             form.expanded = true;
-            const {model} = row(form, 'Source');
-            equal([...Array(model.get_n_items()).keys()].map(i => model.get_string(i)), modes());
+            const offered = () => {
+                const {model} = row(form, 'Source');
+                return [...Array(model.get_n_items()).keys()].map(i => model.get_string(i));
+            };
+            equal(offered(), modes());
+            // The answer of the CLI also reaches a form that is open.
+            await page.reload();
+            equal([offered(), modes()], [all6, all6]);
             form.expanded = false;
             try {
                 prefs.set_string('usagestat-cli-path', '/missing/usagestat');
@@ -258,13 +264,23 @@ app.connect('activate', () => {
             page.setup.add(typed);
             page.render('fixture-typed');
             const saved = () => config().find(({id}) => id === 'fixture-typed').customCommand;
-            const command = row(provider(page, 'fixture-typed'), 'CLI command');
+            let command = row(provider(page, 'fixture-typed'), 'CLI command');
             command.grab_focus();
             command.text = 'echo';
             await screenshot('custom-command-edited');
             equal([typed.customCommand, saved()], ['echo {}', 'echo {}']);
+            // Drawing the rows again keeps what was typed, and it can still be confirmed.
+            await page.reload();
+            command = row(provider(page, 'fixture-typed'), 'CLI command');
+            equal([command.text, typed.customCommand, saved()], ['echo', 'echo {}', 'echo {}']);
+            command.grab_focus();
+            await pause(100);
+            const confirm = all(command).find(w => w instanceof Gtk.Button && w.has_css_class('suggested-action'));
+            assert(confirm.get_mapped() && confirm.get_child_visible(), 'The kept edit cannot be confirmed');
             command.text = 'echo []';
             command.emit('apply');
+            page.render('fixture-typed');
+            equal(row(provider(page, 'fixture-typed'), 'CLI command').text, 'echo []');
             equal([typed.customCommand, saved()], ['echo []', 'echo []']);
             page.setup.remove('fixture-typed');
             page.render();

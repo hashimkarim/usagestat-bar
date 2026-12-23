@@ -6,7 +6,10 @@ import {buttonRow, choiceRow, entryRow, textButton} from './widgets.js';
 
 const CUSTOM = 'custom';
 
-/** A form for another source. `added(provider)` gets the new one. */
+/**
+ * A form for another source, as {row, update}. `added(provider)` gets the new
+ * one. Call `update` when the CLI has said which sources a provider has.
+ */
 export function addSourceRow(page, setup, added) {
     let id = PROVIDERS[0][0];
     let sources = [];
@@ -62,7 +65,6 @@ export function addSourceRow(page, setup, added) {
     for (const child of [provider, name.row, command.row, source, createRow])
         row.add_row(child);
     update();
-    // The CLI may have said meanwhile which sources a provider has.
     row.connect('notify::expanded', update);
-    return row;
+    return {row, update};
 }

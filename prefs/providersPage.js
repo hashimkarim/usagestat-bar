@@ -48,7 +48,8 @@ class UsageStatProvidersPage extends ProviderListPage {
             title: _('Add Provider Source'),
             description: _('Add another built-in provider source, or define a custom command-backed source.'),
         });
-        add.add(addSourceRow(this, this.setup, provider => this._add(provider)));
+        this._form = addSourceRow(this, this.setup, provider => this._add(provider));
+        add.add(this._form.row);
         this.add(add);
         this._addDisabledGroup();
         this._addHiddenGroup();
@@ -63,10 +64,15 @@ class UsageStatProvidersPage extends ProviderListPage {
     async reload() {
         if (this.setup.changeCli()) {
             this._checks.forgetAll();
-            this.render(this.expandedKey);
+            this._showSetup();
         }
         if (await this.setup.load())
-            this.render(this.expandedKey);
+            this._showSetup();
+    }
+
+    _showSetup() {
+        this.render(this.expandedKey);
+        this._form.update();
     }
 
     get expandedKey() {

@@ -21,6 +21,8 @@ export class ProviderSetup {
         this.bundledIds = bundledProviderIds(this._binary);
         /** Provider ID to the plugin's description of itself. */
         this.manifests = new Map();
+        /** Provider key to a custom command that was typed but not confirmed. */
+        this.commandDrafts = new Map();
         this.save();
     }
 
@@ -46,8 +48,10 @@ export class ProviderSetup {
         if (isAnother)
             this.manifests = new Map();
         // The stable and the development CLI have their own configurations.
-        if (configPath(_binary) !== configPath(this._binary))
+        if (configPath(_binary) !== configPath(this._binary)) {
             this.config = loadConfig(this._binary);
+            this.commandDrafts.clear();
+        }
         return isAnother;
     }
 

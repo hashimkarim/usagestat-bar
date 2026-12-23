@@ -1,7 +1,7 @@
 // Rows that set up where a provider's usage comes from.
 import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
-import {providerBaseId} from '../core/config.js';
+import {providerBaseId, providerKey} from '../core/config.js';
 import {_} from './i18n.js';
 import {isCustom} from './providerSetup.js';
 import {choiceRow, entryRow, iconButton, textAreaRow, textButton} from './widgets.js';
@@ -91,13 +91,19 @@ export class SourceRows {
 
     /** Saved when it is confirmed: the bar runs what is saved, so it must never be half typed. */
     _commandRow() {
+        const key = providerKey(this._provider);
+        const drafts = this._setup.commandDrafts;
         const row = new Adw.EntryRow({
             title: _('CLI command'),
             text: this._provider.customCommand ?? '',
             show_apply_button: true,
             input_hints: Gtk.InputHints.NO_SPELLCHECK,
         });
+        if (drafts.has(key))
+            row.text = drafts.get(key);
+        row.connect('changed', () => drafts.set(key, row.text));
         row.connect('apply', () => {
+            drafts.delete(key);
             this._setup.assign(this._provider, 'customCommand', row.text.trim());
             this._status.recheck();
         });
