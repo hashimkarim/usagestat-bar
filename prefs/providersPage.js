@@ -169,8 +169,10 @@ class UsageStatProvidersPage extends ProviderListPage {
     }
 
     _add(provider) {
-        this.setup.add(provider);
-        this.redrawProvider(provider);
+        const isAdded = this.setup.add(provider);
+        if (isAdded)
+            this.redrawProvider(provider);
+        return isAdded;
     }
 
     /** A list row, named after its provider, with the parts that tabs and their sources share. */

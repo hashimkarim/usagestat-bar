@@ -362,6 +362,29 @@ app.connect('activate', () => {
                 edit(next => { next.pluginDirs = ['/plugins/fourth']; });
                 await page.reload({isRescan: true});
                 equal(setup.config.pluginDirs, ['/plugins/fourth']);
+                // One that was saved is not dropped when others disable it again, here or elsewhere.
+                for (const disable of [
+                    key => setup.setEnabled(at(key), false),
+                    key => edit(next => { next.providers.find(p => p.id === key).enabled = false; }),
+                    key => edit(next => {
+                        next.providers.find(p => p.id === key).enabled = false;
+                        next.pluginDirs = ['/plugins/fifth'];
+                    }),
+                ]) {
+                    await wait(() => setup.manifests.size === 2);
+                    const id = `fixture-${GLib.uuid_string_random()}`;
+                    find(id);
+                    setup.setEnabled(at(id), true);
+                    disable(id);
+                    setup.assign(at('claude'), 'displayName', id);
+                    equal([saved('claude').displayName, saved(id)], [id, {id, enabled: false}], `${disable}`);
+                    equal(await setup.load(), true);
+                }
+                // Nor one that others saved while it was only listed here.
+                find('fixture-theirs');
+                edit(next => { next.providers.push({id: 'fixture-theirs', enabled: false}); });
+                setup.assign(at('claude'), 'displayName', 'Mine');
+                equal([saved('claude').displayName, saved('fixture-theirs')], ['Mine', {id: 'fixture-theirs', enabled: false}]);
                 // A change that cannot be written is undone, not saved with a later one.
                 setup.add({id: 'fixture-kept', enabled: false, customCommand: 'old'});
                 page.render('fixture-kept');
@@ -376,6 +399,14 @@ app.connect('activate', () => {
                     setup.add({id: 'codex', instanceId: 'refused', enabled: true});
                     setup.remove('fixture-kept');
                     setup.move('fixture-new', 'codex');
+                    const form = row(page, 'Add Provider Source');
+                    const chosen = row(form, 'Provider');
+                    chosen.selected = chosen.model.get_n_items() - 1;
+                    const command = entry(form, 'CLI command', 'echo typed');
+                    button(row(form, 'Create source')).emit('clicked');
+                    equal(command.text, 'echo typed');
+                    command.text = '';
+                    chosen.selected = 0;
                 } finally {
                     delete setup.save;
                 }
@@ -391,6 +422,22 @@ app.connect('activate', () => {
                 setup.assign(at('claude'), 'region', '');
                 // It was removed, so its accounts and keys do not come back.
                 equal([saved('claude').displayName, saved('codex').apiKey, saved('claude').enabled], [undefined, undefined, false]);
+                // Without a place to write it the page still opens and says so.
+                const folder = Gio.File.new_for_path(GLib.path_get_dirname(file));
+                const aside = Gio.File.new_for_path(`${folder.get_path()}-aside`);
+                folder.move(aside, Gio.FileCopyFlags.NONE, null, null);
+                folder.make_symbolic_link('/proc/missing', null);
+                try {
+                    const blocked = new ProvidersPage(prefs);
+                    assert(blocked.description.includes(file), blocked.description);
+                    const [first] = blocked.setup.providers;
+                    blocked.setup.setEnabled(first, !first.enabled);
+                    equal(first, loadConfig(fixture).providers[0]);
+                    blocked.close();
+                } finally {
+                    folder.delete(null);
+                    aside.move(folder, Gio.FileCopyFlags.NONE, null, null);
+                }
                 // A file that cannot be read is not replaced.
                 const encoder = new TextEncoder();
                 for (const [unreadable, reason] of [

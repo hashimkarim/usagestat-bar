@@ -7,10 +7,11 @@ import {buttonRow, choiceRow, entryRow, textButton} from './widgets.js';
 const CUSTOM = 'custom';
 
 /**
- * A form for another source, as {row, update}. `added(provider)` gets the new
- * one. Call `update` when the manifests have changed.
+ * A form for another source, as {row, update}. `add(provider)` gets the new
+ * one and returns whether it was saved; otherwise the form keeps what was typed.
+ * Call `update` when the manifests have changed.
  */
-export function addSourceRow(page, setup, added) {
+export function addSourceRow(page, setup, add) {
     let id = PROVIDERS[0][0];
     let sources = [];
     const name = entryRow(_('Name'), '', _('Optional display name'));
@@ -45,10 +46,11 @@ export function addSourceRow(page, setup, added) {
                 source: sources[source.selected],
                 displayName: displayName || _('%s Source').format(providerDisplayName(id)),
             };
+        if (!add({id, instanceId: makeProviderInstanceId(id), enabled: true, ...details}))
+            return;
         name.entry.text = '';
         command.entry.text = '';
         row.expanded = false;
-        added({id, instanceId: makeProviderInstanceId(id), enabled: true, ...details});
     };
 
     const row = new Adw.ExpanderRow({

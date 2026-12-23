@@ -1,5 +1,5 @@
 import {configPath, DEFAULT_HIDDEN_IDS, formatConfigToml, PROVIDERS, providerBaseId, providerKey} from '../core/config.js';
-import {bundledProviderIds, loadConfig, saveConfig, savedConfig} from '../core/localSetup.js';
+import {bundledProviderIds, createConfig, loadConfig, saveConfig, savedConfig} from '../core/localSetup.js';
 import {runChecked, settingsBinary, settingsPluginDir, usagestatArgv} from './command.js';
 
 const SOURCES = ['auto', 'web', 'cli', 'oauth', 'api', 'local'];
@@ -45,7 +45,7 @@ export class ProviderSetup {
         this._pluginDir = settingsPluginDir(settings);
         /** Provider ID to the plugin's description of itself. */
         this.manifests = new Map();
-        /** The providers that are listed because the CLI has them, not because they are saved. */
+        /** The providers that are listed because the CLI has them, and are not saved. */
         this._found = new Set();
         this._load();
         this.bundledIds = bundledProviderIds(this._binary);
@@ -78,7 +78,7 @@ export class ProviderSetup {
     _readSaved() {
         let saved = null, problem = null;
         try {
-            saved = savedConfig(this._binary) ?? loadConfig(this._binary);
+            saved = savedConfig(this._binary) ?? createConfig(this._binary);
         } catch (error) {
             problem = error;
         }
@@ -98,6 +98,7 @@ export class ProviderSetup {
             return;
         saveConfig(config, this._binary);
         this._known = text;
+        this._found = new Set(this.providers.filter(provider => !config.providers.includes(provider)));
     }
 
     /** Whether a provider is only listed for having been found. Nothing was set here, and no source is in its tab. */
@@ -121,6 +122,7 @@ export class ProviderSetup {
         const current = new Map(this.providers.map(provider => [providerKey(provider), provider]));
         const providers = saved.providers.map(provider => refill(current.get(providerKey(provider)) ?? {}, provider));
         this.config = {...saved, providers};
+        this._found.clear();
         if (origin !== this._origin) {
             this._setManifests(new Map());
             this._foldersChanged();
@@ -228,12 +230,15 @@ export class ProviderSetup {
         });
     }
 
+    /** Returns whether the provider was added and saved. */
     add(provider) {
-        this._edit(() => {
+        return this._edit(() => {
             const {tabParent} = provider;
-            if (!tabParent || this._find(tabParent))
-                this.providers.push(provider);
-        });
+            if (tabParent && !this._find(tabParent))
+                return false;
+            this.providers.push(provider);
+            return true;
+        }) ?? false;
     }
 
     /** Removes a source and the sources in its tab. */

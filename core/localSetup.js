@@ -47,6 +47,14 @@ function initialConfig(path) {
     }
 }
 
+/** Writes the first configuration of a CLI. Fails when that is not possible. */
+export function createConfig(binary = '') {
+    const path = configPath(binary);
+    const config = initialConfig(path);
+    writeConfig(config, path);
+    return config;
+}
+
 export function loadConfig(binary = '') {
     const path = configPath(binary);
     try {
@@ -57,9 +65,12 @@ export function loadConfig(binary = '') {
             return defaultConfig();
         }
     }
-    const config = initialConfig(path);
-    writeConfig(config, path);
-    return config;
+    try {
+        return createConfig(binary);
+    } catch (error) {
+        console.error(`UsageStat Bar: failed to create ${path}: ${error.message}`);
+        return initialConfig(path);
+    }
 }
 
 /** The configuration as it is saved now, or null when there is none. Fails when it cannot be read in full. */
