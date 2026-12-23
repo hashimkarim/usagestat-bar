@@ -236,13 +236,14 @@ app.connect('activate', () => {
             equal(modes(), ['auto', 'api']);
             const form = row(page, 'Add Provider Source');
             form.expanded = true;
+            setup._setManifests(setup.manifests);
             const offered = () => {
                 const {model} = row(form, 'Source');
                 return [...Array(model.get_n_items()).keys()].map(i => model.get_string(i));
             };
             equal(offered(), modes());
             // The answer of the CLI also reaches a form that is open.
-            await page.reload();
+            await setup.load();
             equal([offered(), modes()], [all6, all6]);
             form.expanded = false;
             try {

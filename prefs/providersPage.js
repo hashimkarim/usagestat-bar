@@ -34,7 +34,7 @@ export const ProvidersPage = GObject.registerClass(
 class UsageStatProvidersPage extends ProviderListPage {
     constructor(settings) {
         super(settings, provider => this.setup.manifestOf(provider));
-        this.setup = new ProviderSetup(settings, this.cancellable);
+        this.setup = new ProviderSetup(settings, this.cancellable, () => this._form.update());
         this._checks = new SourceChecks(settings, this.cancellable);
         this.onClose(() => this._checks.stopAllWaiting());
         /** Failed requests whose solution was already shown. */
@@ -68,15 +68,10 @@ class UsageStatProvidersPage extends ProviderListPage {
     async reload() {
         if (this.setup.changeCli()) {
             this._checks.forgetAll();
-            this._showSetup();
+            this.render(this.expandedKey);
         }
         if (await this.setup.load())
-            this._showSetup();
-    }
-
-    _showSetup() {
-        this.render(this.expandedKey);
-        this._form.update();
+            this.render(this.expandedKey);
     }
 
     get expandedKey() {

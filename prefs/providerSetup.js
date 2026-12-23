@@ -12,7 +12,9 @@ const isEnabled = provider => provider.enabled !== false;
 
 /** The local configuration, together with what the installed CLI knows about each provider. */
 export class ProviderSetup {
-    constructor(settings, cancellable) {
+    /** `manifestsChanged` is called when the CLI has said something new about its providers. */
+    constructor(settings, cancellable, manifestsChanged) {
+        this._manifestsChanged = manifestsChanged;
         this._settings = settings;
         this._cancellable = cancellable;
         this._binary = settingsBinary(settings);
@@ -28,6 +30,11 @@ export class ProviderSetup {
 
     get providers() {
         return this.config.providers;
+    }
+
+    _setManifests(manifests) {
+        this.manifests = manifests;
+        this._manifestsChanged();
     }
 
     save() {
@@ -46,7 +53,7 @@ export class ProviderSetup {
         this.bundledIds = bundledProviderIds(this._binary);
         const isAnother = _binary !== this._binary || _pluginDir !== this._pluginDir;
         if (isAnother)
-            this.manifests = new Map();
+            this._setManifests(new Map());
         // The stable and the development CLI have their own configurations.
         if (configPath(_binary) !== configPath(this._binary)) {
             this.config = loadConfig(this._binary);
@@ -144,7 +151,7 @@ export class ProviderSetup {
         const isOutdated = _binary !== this._binary || _pluginDir !== this._pluginDir;
         if (!Array.isArray(found) || isOutdated || this._cancellable.is_cancelled())
             return false;
-        this.manifests = new Map(found.map(manifest => [manifest.id, manifest]));
+        this._setManifests(new Map(found.map(manifest => [manifest.id, manifest])));
         // It may have been installed only now.
         this.bundledIds = bundledProviderIds(settingsBinary(this._settings));
         const known = new Set(this.providers.map(({id}) => id));

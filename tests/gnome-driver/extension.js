@@ -459,6 +459,26 @@ export default class BaselineDriver extends Extension {
                 store.destroy();
             }
         });
+        await check('the development CLI does not show the readings of the stable one', async () => {
+            const {settings, store} = app._indicator;
+            const path = settings.get_string('usagestat-cli-path');
+            const developer = `${GLib.getenv('USAGESTAT_TEST_OUTPUT_DIR')}/usagestat-dev`;
+            Gio.File.new_for_path(developer).replace_contents(
+                new TextEncoder().encode('#!/bin/sh\necho "Not signed in" >&2\nexit 1\n'), null, false,
+                Gio.FileCreateFlags.NONE, null);
+            GLib.spawn_command_line_sync(`chmod 755 ${GLib.shell_quote(developer)}`);
+            try {
+                assert(store.usage.has('codex') && store.alerts._reached.has('codex'), 'Nothing to forget');
+                settings.set_string('usagestat-cli-path', developer);
+                await this._until(() => store._binary === developer && !store.loading, 'the development CLI');
+                assert(store.errors.get('codex')?.includes('Not signed in'), store.errors.get('codex'));
+                equal([store.usage.size, store.alerts._reached.size], [0, 0]);
+            } finally {
+                settings.set_string('usagestat-cli-path', path);
+                await this._until(() => store._binary === path && !store.loading, 'the usual CLI');
+            }
+            equal([store.usage.size, store.errors.size], [3, 0]);
+        });
         await check('a new store has no source until it has looked for a configuration', async () => {
             const {UsageStore} = await import(`file://${app.path}/shell/usageStore.js`);
             const {settings, display} = app._indicator;

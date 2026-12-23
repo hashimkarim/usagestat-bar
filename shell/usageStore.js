@@ -32,6 +32,7 @@ export class UsageStore {
         /** Null until `start` has looked for it. */
         this._hasLocalConfig = null;
         this._binary = null;
+        this._configFile = null;
         this.hub = new HubSource(settings, received => this._hubChanged(received));
         this._stopWatching = watchConfig(() => this._configChanged());
         this.activeId = null;
@@ -181,10 +182,14 @@ export class UsageStore {
     _clear() {
         this.source = this._selectedSource;
         this.providers = [];
-        this.usage = new Map();
-        this.errors = new Map();
         this.manifests = new Map();
         this.lastRefreshAt = null;
+        this._clearReadings();
+    }
+
+    _clearReadings() {
+        this.usage = new Map();
+        this.errors = new Map();
         this.alerts.reset();
     }
 
@@ -231,6 +236,10 @@ export class UsageStore {
         if (cancellable.is_cancelled())
             return null;
         this._binary = setup.binary;
+        // The same provider can be another account in the configuration of another CLI.
+        if (setup.configFile !== this._configFile)
+            this._clearReadings();
+        this._configFile = setup.configFile;
         const previous = this.providers;
         this._setProviders(setup.providers);
         this._forgetReplaced(previous);

@@ -152,7 +152,11 @@ export class Model {
             return;
         }
         const binary = findAiUsage(this.settings.get_string('usagestat-cli-path')) || '';
-        this.configFile = configPath(binary);
+        const configFile = configPath(binary);
+        // The same provider can be another account in the configuration of another CLI.
+        if (configFile !== this.configFile)
+            for (const map of [this.usage, this.errors, this.previousThreshold]) map.clear();
+        this.configFile = configFile;
         this.providers = enabledProviders(loadConfig(binary));
         this.chooseActive();
         if (this.monitoredPath !== this.configFile) {

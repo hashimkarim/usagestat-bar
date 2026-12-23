@@ -80,6 +80,26 @@ test('default icon matching uses catalog identities without fuzzy provider guess
     for (const name of ['typesafe-fake', 'claud', 'type', '../openai', '', null, '__proto__'])
         equal(resolveProviderIcon(name), undefined);
 });
+test('the development CLI does not show the readings of the stable one', () => {
+    const developer = `${GLib.get_user_cache_dir()}/usagestat-dev`;
+    GLib.mkdir_with_parents(GLib.get_user_cache_dir(), 0o700);
+    Gio.File.new_for_path(developer).make_symbolic_link('/bin/false', null);
+    const path = prefs.get_string('usagestat-cli-path');
+    const model = new Model(prefs);
+    try {
+        model.usage.set('codex', {usage});
+        model.errors.set('claude', 'An old error');
+        model.previousThreshold.set('codex', 'normal');
+        model.reload();
+        equal(model.usage.size, 1);
+        prefs.set_string('usagestat-cli-path', developer);
+        equal([model.usage.size, model.errors.size, model.previousThreshold.size], [0, 0, 0]);
+    } finally {
+        model.close();
+        prefs.set_string('usagestat-cli-path', path);
+        Gio.File.new_for_path(developer).delete(null);
+    }
+});
 test('every bundled mark automatically becomes a Linux and Polybar default', () => {
     const model = new Model(prefs);
     const saved = prefs.get_string('provider-usage-settings');
