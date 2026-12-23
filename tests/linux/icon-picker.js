@@ -411,14 +411,26 @@ app.connect('activate', () => {
                     delete setup.save;
                 }
                 equal([JSON.stringify(setup.providers), text()], [listed, refused]);
-                assert(page.description.includes('Read-only file system'), page.description);
+                const refusal = () => assert(page.description.includes('Read-only file system'), page.description);
+                refusal();
                 equal(setup.commandDrafts.get('fixture-kept'), 'new');
                 setup.assign(at('claude'), 'displayName', 'Later');
                 equal([saved('claude').displayName, saved('claude').enabled, saved('fixture-kept').customCommand, saved('refused')],
                     ['Later', false, 'old', undefined]);
                 equal(page.description || '', '');
                 setup.remove('fixture-kept');
+                // The reason also stays when the plugins are asked for again.
+                edit(next => { next.pluginDirs = ['/plugins/sixth']; });
+                setup.save = () => { throw new Error('Read-only file system'); };
+                setup.setEnabled(at('claude'), true);
+                delete setup.save;
+                refusal();
+                await wait(() => setup.manifests.size === 2);
+                refusal();
+                // Only an edit creates the file again, not a rescan.
                 Gio.File.new_for_path(file).delete(null);
+                await page.reload({isRescan: true});
+                assert(!GLib.file_test(file, GLib.FileTest.EXISTS), 'A rescan wrote the configuration');
                 setup.assign(at('claude'), 'region', '');
                 // It was removed, so its accounts and keys do not come back.
                 equal([saved('claude').displayName, saved('codex').apiKey, saved('claude').enabled], [undefined, undefined, false]);
@@ -429,6 +441,7 @@ app.connect('activate', () => {
                 folder.make_symbolic_link('/proc/missing', null);
                 try {
                     const blocked = new ProvidersPage(prefs);
+                    await wait(() => blocked.setup.manifests.size === 2);
                     assert(blocked.description.includes(file), blocked.description);
                     const [first] = blocked.setup.providers;
                     blocked.setup.setEnabled(first, !first.enabled);

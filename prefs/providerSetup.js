@@ -74,15 +74,16 @@ export class ProviderSetup {
         this._readSaved();
     }
 
-    /** The configuration as others see it, or null when it cannot be read in full. */
-    _readSaved() {
+    /** The configuration as others see it, or null when it cannot be read in full. `create` makes a missing one. */
+    _readSaved(create = createConfig) {
         let saved = null, problem = null;
         try {
-            saved = savedConfig(this._binary) ?? createConfig(this._binary);
+            saved = savedConfig(this._binary) ?? create(this._binary);
         } catch (error) {
             problem = error;
         }
-        this._report(problem);
+        if (saved || problem)
+            this._report(problem);
         return saved;
     }
 
@@ -153,11 +154,12 @@ export class ProviderSetup {
         let isUpdated = this._takeOver(saved);
         const undo = this._remember();
         let result = change();
+        let problem = null;
         try {
             this.save();
         } catch (error) {
             undo();
-            this._report(error);
+            problem = error;
             isUpdated = true;
             result = null;
         }
@@ -165,6 +167,9 @@ export class ProviderSetup {
             this._updated();
         if (origin !== this._origin)
             this._reload();
+        // Last, because loading again reports that the file can be read.
+        if (problem)
+            this._report(problem);
         return result;
     }
 
@@ -325,7 +330,7 @@ export class ProviderSetup {
         if (configPath(settingsBinary(this._settings)) !== configPath(this._binary))
             return false;
         // The CLI answers for the plugin folders that are saved now.
-        const saved = this._readSaved();
+        const saved = this._readSaved(() => null);
         if (saved && this._takeOver(saved))
             this._updated();
         const origin = this._origin;
