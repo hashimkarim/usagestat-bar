@@ -1,5 +1,5 @@
 import GLib from 'gi://GLib';
-import {addTable, assignPath, formatAssignment, isTable, startTable, tomlStatements} from './toml.js';
+import {addTable, assignPath, formatAssignment, isTable, isWholeNumber, startTable, tomlStatements} from './toml.js';
 
 export const PROVIDERS = [
     ['codex', 'Codex'],
@@ -201,91 +201,77 @@ function providerAlias(id) {
  * what could not be read; saving would lose that.
  */
 export function parseConfigToml(text) {
-    const config = {refreshSec: 60, pluginDirs: [], providers: []};
     const others = {otherKeys: '', otherTables: ''};
-    let kind = 'otherKeys';
-    let target = {};
-
-    const seen = new Set();
-    /** Where each provider starts. */
-    const lines = [];
-    const failAt = (line, reason) => {
-        config.error ??= `Line ${line}: ${reason}`;
+    const document = {};
+    /** Where the keys and providers of the bar are. */
+    const lines = new Map();
+    let error;
+    const fail = (line, reason) => {
+        error ??= `Line ${line}: ${reason}`;
     };
 
-    for (const {raw, line, table, path, value, error} of tomlStatements(text)) {
-        const fail = reason => failAt(line, reason);
-        if (error)
-            fail(error);
+    let kind = 'otherKeys';
+    let target = document;
+    for (const {raw, line, table, path, value, error: problem} of tomlStatements(text)) {
+        const [name] = table?.path ?? path ?? [];
         if (table)
-            kind = table.path[0] === 'providers' ? 'providers' : 'otherTables';
-        if (table && kind === 'providers' && seen.has('providers'))
-            fail('providers is there twice');
-        if (kind === 'providers') {
-            try {
-                if (table) {
-                    target = providerTable(config.providers, table);
-                    lines[config.providers.length - 1] ??= line;
-                }
-                else if (path)
-                    assignPath(target, path, value);
-            } catch ({message}) {
-                fail(message);
-            }
-            continue;
-        }
-        const key = kind === 'otherKeys' && path?.length === 1 ? path[0] : null;
-        if (key && seen.has(key))
-            fail(`${key} is there twice`);
-        seen.add(key);
-        if (key === 'refreshSec') {
-            config.refreshSec = Number(value);
-            if (Number.isNaN(config.refreshSec))
-                fail('refreshSec is not a number');
-        } else if (key === 'pluginDirs') {
-            config.pluginDirs = Array.isArray(value) ? value : [value];
-            if (!Array.isArray(value) || value.some(path => typeof path !== 'string'))
-                fail('pluginDirs is not a list of folders');
-        } else if (key === 'providers') {
-            const listed = Array.isArray(value) ? value : [value];
-            if (!Array.isArray(value) || !listed.every(isTable))
-                fail('providers is not a list of tables');
-            config.providers.push(...listed.filter(isTable));
-            lines.push(...listed.filter(isTable).map(() => line));
-        } else {
+            kind = name === 'providers' ? 'providers' : 'otherTables';
+        const isKnown = kind === 'providers' || kind === 'otherKeys' && KNOWN_KEYS.includes(name);
+        if (!isKnown)
             others[kind] += raw;
+        if (problem)
+            fail(line, problem);
+        try {
+            if (table) {
+                // The keys below a table that has an error belong nowhere.
+                target = {};
+                target = (table.isList ? addTable : startTable)(document, table.path);
+                lines.set(target, line);
+            } else if (path) {
+                assignPath(target, path, value);
+            }
+        } catch ({message}) {
+            fail(line, message);
         }
+        if (isKnown && name && !lines.has(name))
+            lines.set(name, line);
     }
 
-    config.providers.forEach(({id, enabled = true, settings = {}}, i) => {
-        if (typeof id !== 'string' || !id.trim())
-            failAt(lines[i], 'A provider has no id');
-        else if (typeof enabled !== 'boolean')
-            failAt(lines[i], `enabled of ${id} is neither true nor false`);
-        else if (!isTable(settings))
-            failAt(lines[i], `settings of ${id} is not a table`);
-    });
-
+    const {refreshSec = 60, pluginDirs = [], providers = []} = document;
+    if (!isWholeNumber(refreshSec))
+        fail(lines.get('refreshSec'), 'refreshSec is not a whole number');
+    if (!isListOf(pluginDirs, path => typeof path === 'string'))
+        fail(lines.get('pluginDirs'), 'pluginDirs is not a list of folders');
+    if (!isListOf(providers, isTable))
+        fail(lines.get('providers'), 'providers is not a list of tables');
+    const config = {
+        refreshSec: isWholeNumber(refreshSec) ? Number(refreshSec) : 60,
+        pluginDirs: Array.isArray(pluginDirs) ? pluginDirs : [],
+        providers: Array.isArray(providers) ? providers.filter(isTable) : [],
+    };
+    for (const provider of config.providers) {
+        const problem = providerProblem(provider);
+        if (problem)
+            fail(lines.get(provider) ?? lines.get('providers'), problem);
+    }
     for (const [name, kept] of Object.entries(others)) {
         if (kept.trim())
             config[name] = kept.trim();
     }
-    return config;
+    return error ? {...config, error} : config;
 }
 
-/** Where the keys below `[[providers]]` or a table inside it, such as `[providers.settings]`, belong. */
-function providerTable(providers, {path: [, ...path], isList}) {
-    if (isList && !path.length)
-        providers.push({});
-    if (!providers.length)
-        throw new SyntaxError('A table of a provider comes before it');
-    const provider = providers.at(-1);
-    if (!path.length) {
-        if (!isList)
-            throw new SyntaxError('providers is a list');
-        return provider;
-    }
-    return isList ? addTable(provider, path) : startTable(provider, path);
+const KNOWN_KEYS = ['refreshSec', 'pluginDirs', 'providers'];
+
+const isListOf = (value, isItem) => Array.isArray(value) && value.every(isItem);
+
+/** A value that the CLI would not accept either, and that saving would lose or change. */
+function providerProblem({id, enabled = true, hidden = false, settings = {}}) {
+    if (typeof id !== 'string' || !id.trim())
+        return 'A provider has no id';
+    if (typeof enabled !== 'boolean' || typeof hidden !== 'boolean')
+        return `enabled and hidden of ${id} must be true or false`;
+    return isTable(settings) ? null : `settings of ${id} is not a table`;
 }
 
 // The order in which they are written. The others follow.

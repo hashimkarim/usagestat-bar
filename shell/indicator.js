@@ -88,6 +88,9 @@ class UsageIndicator extends PanelMenu.Button {
                 console.error(`UsageStat Bar: failed to read the icon library: ${error.message}`);
             return;
         }
+        // The extension can be disabled just as the library is ready.
+        if (this.logos.isDestroyed)
+            return;
         this._stopIconUpdates = watchProviderIcons((_status, changed) => {
             if (changed)
                 this.update();

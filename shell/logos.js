@@ -40,6 +40,10 @@ export class Logos {
         clearProviderCatalog();
     }
 
+    get isDestroyed() {
+        return this._cancellable.is_cancelled();
+    }
+
     async loadCatalog() {
         const catalog = await readJson(`${this._folder}/manifest.json`, this._cancellable);
         this._cancellable.set_error_if_cancelled();

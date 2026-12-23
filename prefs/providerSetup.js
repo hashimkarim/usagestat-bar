@@ -190,7 +190,8 @@ export class ProviderSetup {
     move(sourceKey, targetKey) {
         return this._edit(() => {
             const [source, target] = [sourceKey, targetKey].map(key => this._find(key));
-            const canSwap = source && target && source !== target && isEnabled(source) && isEnabled(target)
+            const canSwap = source && target && source !== target
+                && [source, target].every(provider => isEnabled(provider) && !provider.hidden)
                 && source.tabParent === target.tabParent;
             if (!canSwap)
                 return null;

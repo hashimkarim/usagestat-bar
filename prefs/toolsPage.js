@@ -73,7 +73,7 @@ class UsageStatToolsPage extends Page {
 
     _commandGroup() {
         const group = new Adw.PreferencesGroup({title: _('usagestat CLI')});
-        const binary = settingsBinary(this._settings) || 'usagestat';
+        const previews = [];
         for (const [title, args] of [
             [_('Validate config'), ['config', 'validate']],
             [_('Dump normalized config'), ['config', 'dump']],
@@ -87,10 +87,18 @@ class UsageStatToolsPage extends Page {
             [_('Clear snapshots cache'), ['cache', 'clear', '--snapshots']],
             [_('usagestat help'), ['--help']],
         ]) {
-            const preview = [binary, ...args].map(argument => GLib.shell_quote(argument)).join(' ');
-            group.add(buttonRow(title, preview,
-                iconButton('utilities-terminal-symbolic', _('Open in terminal'), () => this._run(args))));
+            const row = buttonRow(title, '',
+                iconButton('utilities-terminal-symbolic', _('Open in terminal'), () => this._run(args)));
+            previews.push([row, args]);
+            group.add(row);
         }
+        const preview = () => {
+            const binary = settingsBinary(this._settings) || 'usagestat';
+            for (const [row, args] of previews)
+                row.subtitle = [binary, ...args].map(argument => GLib.shell_quote(argument)).join(' ');
+        };
+        preview();
+        this.listen(this._settings, 'changed::usagestat-cli-path', preview);
         group.add(buttonRow(_('usagestat docs'), _('Provider setup and config schema'),
             iconButton('help-browser-symbolic', _('Open in browser'), () => this.openUri(DOCS_URL))));
         return group;

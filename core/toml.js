@@ -107,7 +107,7 @@ class TomlReader {
         const path = [];
         do {
             this._skip(/[ \t]+/y);
-            path.push(this._peek('"') || this._peek("'") ? this._string() : this._need(/[A-Za-z0-9_-]+/y));
+            path.push(this._peek('"') || this._peek("'") ? this._line() : this._need(/[A-Za-z0-9_-]+/y));
             this._skip(/[ \t]+/y);
         } while (this._take(/\./y));
         return path;
@@ -156,10 +156,19 @@ class TomlReader {
     }
 
     _string() {
-        const literal = this._take(/'''(?:\r?\n)?([^]*?'{0,2})'''/y) ?? this._take(/'([^'\n]*)'/y);
+        const literal = this._take(/'''(?:\r?\n)?([^]*?'{0,2})'''/y);
         if (literal !== null)
             return literal;
-        const text = this._take(/"""(?:\r?\n)?((?:[^\\]|\\[^])*?"{0,2})"""/y) ?? this._need(/"((?:[^"\\\n]|\\.)*)"/y);
+        const text = this._take(/"""(?:\r?\n)?((?:[^\\]|\\[^])*?"{0,2})"""/y);
+        return text === null ? this._line() : this._unescape(text);
+    }
+
+    /** A string on one line, which a key can also be. */
+    _line() {
+        return this._take(/'([^'\n]*)'/y) ?? this._unescape(this._need(/"((?:[^"\\\n]|\\.)*)"/y));
+    }
+
+    _unescape(text) {
         return text.replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([ \t\r]*\n\s*)|([^]))/g,
             (_match, byte, short, long, lineBreak, char) => {
                 const code = byte || short || long;
@@ -212,6 +221,9 @@ export const tomlStatements = text => new TomlReader(text).statements();
 export const isTable = value => value !== null && typeof value === 'object'
     && !Array.isArray(value) && !(value instanceof TomlLiteral);
 
+export const isWholeNumber = value => Number.isInteger(value)
+    || value instanceof TomlLiteral && /^[+-]?\d[\d_]*$|^0[xob]/.test(value);
+
 /** The table at a path inside another one, created when it is missing. In a list it is the last one. */
 export function tableAt(table, path) {
     for (const key of path) {
@@ -227,8 +239,10 @@ export function tableAt(table, path) {
 
 /** The table that a header `[a.b]` starts. Fails when it is there twice. */
 export function startTable(table, path) {
-    const started = tableAt(table, path);
-    if (written.has(started))
+    const parent = tableAt(table, path.slice(0, -1));
+    const name = path.at(-1);
+    const started = tableAt(parent, [name]);
+    if (written.has(started) || Array.isArray(parent[name]))
         throw new SyntaxError(`${path.join('.')} is there twice`);
     written.set(started, 'header');
     return started;
