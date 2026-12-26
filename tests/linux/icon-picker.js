@@ -214,6 +214,7 @@ app.connect('activate', () => {
             setup.providers = [chat];
             for (const empty of ['null', '[]', '{"steps": null}']) {
                 GLib.file_set_contents(slow, `#!/bin/sh\necho '${empty}'\n`);
+                GLib.chmod(slow, 0o700); // Older GLib replaces the file without keeping its mode.
                 await show();
                 equal(asked.splice(0), ['No cURL capture instructions were returned.']);
             }
