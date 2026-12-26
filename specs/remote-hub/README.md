@@ -276,15 +276,24 @@ snapshot fields or outstanding contract changes are needed.
 The companion also read a real hub daemon running in temporary folders, and kept
 its numbers after the token was removed and after the daemon stopped.
 
+On 2026-12-26 commit `7720627` and the real daemon (usagestat `d71abf2`) ran in separate
+containers on two networks without internet, with made-up data. A one-off script covered:
+
+- pairing from another computer, also through the Caddy example of the usagestat guide;
+- used and expired codes, removal, and Preferences pairing, checking and forgetting;
+- moving between two networks (one 3-second try of the old address), a hub restart, and
+  another device at the hub's address, which received no request;
+- costs of two computers added up.
+
+Hub mode also ran in real XFCE, MATE, LXQt, Budgie, Cinnamon, Waybar (Sway) and Polybar (i3)
+panels against the fixture hub: online, unreachable, removed and back. They kept the numbers
+and never ran the CLI. Tooltips and popups were not opened there.
+
 Left before release:
 
-- Hub mode has not run inside a third-party panel. Plasma, Cinnamon, XFCE, MATE,
-  Budgie, LXQt, COSMIC, Waybar, Polybar and tray hosts consume the companion's view;
-  their changes are untested in the host.
-- Pair from a second computer, at home and over Tailscale. On one computer it works: on
-  2026-12-20 `hub.js` and the Linux model paired with the real daemon (`b8b581f`, made-up data)
-  over loopback and this computer's own network and Tailscale addresses, through used and
-  unknown codes, a restart, another hub at the address and removal.
+- Plasma, COSMIC, Hyprland, bspwm and the tray in hub mode. Plasma's own shell crashed in the
+  lab image, also without the bar.
+- Two physical computers, a tailnet between them, and a hub's firewall.
 - Known display limits, also in local mode: popup tab meters fill by use while the
   main meters follow the chosen meaning; long account names are cut in tabs. In the
   GTK window the dashboard icon is missing from Adwaita's theme, and tab icons keep the old
