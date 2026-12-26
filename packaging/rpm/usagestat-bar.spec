@@ -87,7 +87,9 @@ python3 packaging/stage.py --source build/runtime --destdir %{buildroot} \
 %license LICENSE
 %{_bindir}/usagestat-bar
 %dir %{_datadir}/usagestat-bar
-%{_datadir}/usagestat-bar/*.js
+%{_datadir}/usagestat-bar/core
+%{_datadir}/usagestat-bar/hub
+%{_datadir}/usagestat-bar/prefs
 %{_datadir}/usagestat-bar/assets
 %dir %{_datadir}/usagestat-bar/platforms
 %{_datadir}/usagestat-bar/platforms/linux

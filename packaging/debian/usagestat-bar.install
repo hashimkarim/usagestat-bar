@@ -1,5 +1,7 @@
 usr/bin/usagestat-bar
-usr/share/usagestat-bar/*.js
+usr/share/usagestat-bar/core
+usr/share/usagestat-bar/hub
+usr/share/usagestat-bar/prefs
 usr/share/usagestat-bar/assets
 usr/share/usagestat-bar/platforms/linux
 usr/share/usagestat-bar/platforms/polybar
