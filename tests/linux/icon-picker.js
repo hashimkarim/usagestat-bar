@@ -2,6 +2,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import System from 'system';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import {fillPreferencesWindow} from '../../prefs/window.js';
 import {ProvidersPage} from '../../prefs/providersPage.js';
@@ -28,15 +29,21 @@ function all(root) {
     for (let child = root.get_first_child?.(); child; child = child.get_next_sibling()) result.push(...all(child));
     return result;
 }
+// GJS before 1.81.90 drops signals emitted between the slices of a garbage
+// collection (GNOME/gjs!859). Finish a running one before acting on a widget.
+function settle() { if (System.version < 18190) System.gc(); }
 function row(root, title) {
+    settle();
     const found = all(root).find(w => w instanceof Adw.PreferencesRow && w.title === title);
     assert(found, `Missing row ${title}`); return found;
 }
 function provider(page, key) {
+    settle();
     const found = all(page).find(w => w instanceof Gtk.ListBoxRow && w.name === key);
     assert(found, `Missing provider ${key}`); return found;
 }
 function button(root, tooltip) {
+    settle();
     const found = all(root).find(w => w instanceof Gtk.Button && (!tooltip || w.tooltip_text === tooltip));
     assert(found, `Missing button ${tooltip || ''}`); return found;
 }
