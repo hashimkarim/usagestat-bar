@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Black-box checks through public D-Bus and a real panel in a private session."""
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,8 @@ import time
 import traceback
 import gi
 gi.require_version('Gio', '2.0')
-from gi.repository import Gio, GLib
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import GdkPixbuf, Gio, GLib
 
 OUT = Path('/out')
 TARGET = sys.argv[1]
@@ -60,6 +62,9 @@ def scenario(name):
 def setting(key, value):
     subprocess.run(['gsettings', 'set', BUS, key, value], check=True)
 
+def tray_setting(key, value):
+    subprocess.run(['gsettings', 'set', BUS + '.Tray', key, value], check=True)
+
 def registered():
     return bus.call_sync('org.kde.StatusNotifierWatcher', '/StatusNotifierWatcher', 'org.freedesktop.DBus.Properties',
         'Get', GLib.Variant('(ss)', ('org.kde.StatusNotifierWatcher', 'RegisteredStatusNotifierItems')),
@@ -83,6 +88,20 @@ def mapped(title):
         return title in result.stdout
     return subprocess.run(['xdotool','search','--onlyvisible','--name', title], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).returncode == 0
 
+def flat_share(name):
+    """Largest share of one color where COSMIC opens the applet's popup."""
+    pix = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
+    data, stride, channels = pix.get_pixels(), pix.get_rowstride(), pix.get_n_channels()
+    colors = Counter(data[y*stride+x*channels:y*stride+x*channels+3] for y in range(60, 720, 4) for x in range(16, 490, 4))
+    return max(colors.values()) / sum(colors.values())
+
+def details_visible():
+    # The COSMIC applet owns a panel popup. It is not a toplevel window and the
+    # compositor lists no popups, so look for its flat surface on the screen.
+    if TARGET != 'cosmic': return mapped('UsageStat Bar')
+    screenshot('.popup.png')
+    return flat_share('01-panel.png') < .3 and flat_share('.popup.png') > .5
+
 try:
     initial = wait_for(lambda: s if not (s := state())['loading'] and len(s['providers']) == 3 else None)
     def initial_check():
@@ -96,25 +115,28 @@ try:
     if TARGET in ['lxqt', 'budgie', 'cosmic']:
         def tray_check():
             call('EnableTray')
-            wait_for(lambda: len(registered()) == 2)
-        check('two indicators registered with the real desktop tray', tray_check)
-        def resize_tray():
-            setting('panel-bar-count', '1')
             wait_for(lambda: len(registered()) == 1)
-            setting('panel-bar-count', '2')
-            wait_for(lambda: len(registered()) == 2)
+            time.sleep(1)
+            assert len(registered()) == 1, registered()
+        check('one indicator registered with the real desktop tray by default', tray_check)
+        def resize_tray():
+            tray_setting('provider-mode', 'count')
+            for count in [2, 1, 2]:
+                tray_setting('provider-count', str(count))
+                wait_for(lambda: len(registered()) == count)
         check('removing and restoring indicators leaves no stale tray items', resize_tray)
         def menu_check():
             item = registered()[0]
             props = item_call(item, 'org.freedesktop.DBus.Properties', 'GetAll', '(s)', ('org.kde.StatusNotifierItem',))[0]
-            assert sorted((w,h,len(data)) for w,h,data in props['IconPixmap']) == [(32,32,4096),(64,64,16384)]
+            assert sorted((w,h,len(data)) for w,h,data in props['IconPixmap']) == [(size,size,size*size*4) for size in [16,22,24,32,48,64]]
             layout = item_call(item, 'com.canonical.dbusmenu', 'GetLayout', '(iias)', (0,-1,[]), props['Menu'])[1]
-            assert {'Show usage','Refresh','Preferences','Quit UsageStat'} <= {entry[1]['label'] for entry in layout[2]}
+            assert {'Show usage','Refresh','Tray settings','Preferences','Quit UsageStat'} <= {entry[1]['label'] for entry in layout[2]}
         check('tray pixmaps and context menu implement the desktop protocol', menu_check)
     else:
         time.sleep(4)
         log = (OUT / 'panel.log').read_text()
-        required = {'xfce':'xfce4-panel', 'plasma':'plasmashell', 'cinnamon':'cinnamon', 'mate':'mate-panel', 'i3':'polybar','bspwm':'polybar','sway':'waybar','hyprland':'waybar'}[TARGET]
+        # Linux keeps the first 15 characters of a process name.
+        required = {'xfce':'xfce4-panel', 'plasma':'plasmashell', 'cinnamon':'cinnamon', 'mate':'mate-panel', 'i3':'usagestat-polyb','bspwm':'usagestat-polyb','sway':'waybar','hyprland':'waybar'}[TARGET]
         subprocess.run(['pgrep','-x',required], check=True, stdout=subprocess.DEVNULL)
         assert not any(error in log for error in ['GLib-GIO-ERROR', 'JS ERROR', 'Error loading applet', 'TypeError:', 'ReferenceError:']), log[-3000:]
         assert 'io.github.HashimK.usagestat' not in log or 'Error loading' not in log
@@ -132,7 +154,7 @@ try:
         subprocess.run(['xdotool','mousemove',str(x),str(y),'click','1'],check=True)
     else:
         call('Details', '(s)', ('codex',))
-    check('mapped GTK provider details window', lambda: wait_for(lambda: mapped('UsageStat Bar')))
+    check('mapped GTK provider details window', lambda: wait_for(details_visible))
     call('Select', '(s)', ('codex',))
     screenshot('02-details.png')
 

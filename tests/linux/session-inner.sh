@@ -82,7 +82,7 @@ case "$target" in
         openbox > /out/wm.log 2>&1 &
         mkdir -p "$XDG_CONFIG_HOME/lxqt"
         printf '%s\n' '[General]' 'theme=light' 'icon_theme=Adwaita' > "$XDG_CONFIG_HOME/lxqt/lxqt.conf"
-        printf '%s\n' '[General]' 'panels=panel1' '__userfile__=true' '[panel1]' 'position=Top' 'plugins=usagestat,worldclock' 'desktop=0' 'lineCount=1' 'panelSize=38' 'iconSize=24' 'length=100' 'lengthInPercents=true' '[usagestat]' 'type=usagestat' '[worldclock]' 'type=worldclock' > "$XDG_CONFIG_HOME/lxqt/panel.conf"
+        printf '%s\n' '[General]' 'panels=panel1' '__userfile__=true' '[panel1]' 'position=Top' 'plugins=usagestat,statusnotifier,worldclock' 'desktop=0' 'lineCount=1' 'panelSize=38' 'iconSize=24' 'length=100' 'lengthInPercents=true' '[usagestat]' 'type=usagestat' '[statusnotifier]' 'type=statusnotifier' '[worldclock]' 'type=worldclock' > "$XDG_CONFIG_HOME/lxqt/panel.conf"
         if [[ "${USAGESTAT_LAB_SYSTEM:-0}" == 1 ]]; then
             lxqt-panel > /out/panel.log 2>&1 &
         else
@@ -211,7 +211,9 @@ CONFIG
             # its Aquamarine window can fail the parent's initial configure.
             parent_backend=headless
             if [[ "${USAGESTAT_LAB_INTERACTIVE:-0}" == 1 && "$direct_wayland" == 0 ]]; then parent_backend=x11; fi
-            WLR_BACKENDS="$parent_backend" WLR_RENDERER=gles2 labwc > /out/parent-wm.log 2>&1 &
+            # Arch's file capabilities need the same plain copy as Sway above.
+            cp "$(command -v labwc)" /tmp/labwc-lab
+            WLR_BACKENDS="$parent_backend" WLR_RENDERER=gles2 /tmp/labwc-lab > /out/parent-wm.log 2>&1 &
         fi
         for attempt in $(seq 1 100); do
             if [[ "$target" == cosmic ]] && ! kill -0 "$wm_pid" 2>/dev/null; then
@@ -280,8 +282,9 @@ CONFIG
             if [[ "${USAGESTAT_LAB_INTERACTIVE:-0}" == 1 ]]; then /usr/libexec/gsd-xsettings > /out/settings.log 2>&1 & fi
             gsettings set com.solus-project.budgie-panel panels "['00000000-0000-0000-0000-000000000001']"
             gsettings set 'com.solus-project.budgie-panel.panel:/com/solus-project/budgie-panel/panels/{00000000-0000-0000-0000-000000000001}/' location top
-            gsettings set 'com.solus-project.budgie-panel.panel:/com/solus-project/budgie-panel/panels/{00000000-0000-0000-0000-000000000001}/' applets "['00000000-0000-0000-0000-000000000002']"
+            gsettings set 'com.solus-project.budgie-panel.panel:/com/solus-project/budgie-panel/panels/{00000000-0000-0000-0000-000000000001}/' applets "['00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003']"
             gsettings set 'com.solus-project.budgie-panel.applet:/com/solus-project/budgie-panel/applets/{00000000-0000-0000-0000-000000000002}/' name 'UsageStat Bar'
+            gsettings set 'com.solus-project.budgie-panel.applet:/com/solus-project/budgie-panel/applets/{00000000-0000-0000-0000-000000000003}/' name 'System Tray'
             budgie-panel > /out/panel.log 2>&1 &
             sleep 1
             dconf dump /com/solus-project/budgie-panel/ > /out/panel-settings.txt
