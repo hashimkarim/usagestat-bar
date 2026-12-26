@@ -275,7 +275,7 @@ export class DetailsWindow {
             heading.append(new Gtk.Label({label: text, tooltip_text: text, ellipsize: Pango.EllipsizeMode.END,
                 max_width_chars: 14, valign: Gtk.Align.CENTER, css_classes: ['provider-chip']}));
         heading.append(new Gtk.Box({hexpand: true}));
-        for (const [text, uri, icon] of [['Usage dashboard', provider.dashboardUrl, 'view-statistics-symbolic'],
+        for (const [text, uri, icon] of [['Usage dashboard', provider.dashboardUrl, 'web-browser-symbolic'],
             ['Service status', provider.statusUrl, 'network-wired-symbolic']]) {
             if (!uri) continue;
             const link = new Gtk.LinkButton({uri, tooltip_text: text, valign: Gtk.Align.CENTER,

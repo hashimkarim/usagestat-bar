@@ -2,6 +2,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
 import GdkPixbuf from 'gi://GdkPixbuf';
+import Gtk from 'gi://Gtk?version=4.0';
 import {fetchProviderUsage, normalizeBackendSnapshot} from '../../core/cli.js';
 import {configPath, localConfigPaths} from '../../core/config.js';
 import {loadConfig, saveConfig} from '../../core/localSetup.js';
@@ -30,6 +31,20 @@ test('shared icons resolve colour and product alternatives without changing prov
     equal(resolveProviderIcon('codex', {variant:'claude'}), undefined);
     equal(resolveProviderIcon('__proto__'), undefined);
     assert(logoSvg({iconId:'claudecode',iconStyle:'color'}, {neutral:'#ffffff'}).includes('#D97757'));
+});
+test('every named icon exists in the Adwaita theme the application selects', () => {
+    const theme = new Gtk.IconTheme({theme_name: 'Adwaita'});
+    const read = path => new TextDecoder().decode(Gio.File.new_for_path(path).load_contents(null)[1]);
+    const missing = [];
+    for (const folder of ['platforms/linux', 'prefs']) {
+        const files = Gio.File.new_for_path(`${ROOT}/${folder}`).enumerate_children('standard::name', 0, null);
+        for (const info of files) {
+            if (!info.get_name().endsWith('.js')) continue;
+            for (const [, icon] of read(`${ROOT}/${folder}/${info.get_name()}`).matchAll(/'([a-z0-9.-]+-symbolic)'/g))
+                if (!theme.has_icon(icon)) missing.push(`${folder}/${info.get_name()}: ${icon}`);
+        }
+    }
+    equal(missing, []);
 });
 test('Linux snapshots accept any library mark while preserving provider identity and usage', () => {
     const model = new Model(prefs);
