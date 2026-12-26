@@ -520,7 +520,11 @@ and the exact installed package list under `artifacts/linux-TARGET.*`.
 Exit status is nonzero on failure. **Review screenshots too**: process and
 D-Bus checks alone cannot establish a visible panel.
 
-Hyprland's nested graphics backend needs access to a DRM render node.
+Plasma's check runs on Wayland, because Plasma 6.8 has no X11 session. The
+interactive Plasma review (`manual.py plasma`) still needs an image with an
+older Plasma that includes `kwin_x11`.
+
+The nested graphics backends of Hyprland and Plasma need access to a DRM render node.
 The runner passes `/dev/dri/renderD128`; override it when necessary:
 
 ```bash

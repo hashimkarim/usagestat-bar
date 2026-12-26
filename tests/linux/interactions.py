@@ -41,7 +41,7 @@ class Pointer:
     def __init__(self):
         self.log=(OUT/'input.log').open('w')
         env=dict(os.environ)
-        if TARGET=='cosmic': env['WAYLAND_DISPLAY']=env['USAGESTAT_INPUT_DISPLAY']
+        if TARGET in ['cosmic','plasma']: env['WAYLAND_DISPLAY']=env['USAGESTAT_INPUT_DISPLAY']
         self.process=subprocess.Popen(['wayvnc','--unix-socket','/out/input.sock'],env=env,stdout=self.log,stderr=self.log)
         wait(lambda:(OUT/'input.sock').exists())
         self.connection=socket.socket(socket.AF_UNIX)
@@ -830,15 +830,16 @@ def main():
     step('preferences-window',preferences)
 
 
-try:
-    main()
-except Exception as error:
-    checks.append({'name':'session-setup','status':'failed','error':str(error),'traceback':traceback.format_exc()})
-    (OUT/'result.json').write_text(json.dumps({'target':TARGET,'status':'failed','checks':checks},indent=2))
-    print(traceback.format_exc(),flush=True)
-finally:
-    if tray_monitor: tray_monitor.terminate()
-    if tray_companion: tray_companion.terminate()
-    if anchor_monitor: anchor_monitor.terminate()
-    (OUT/'recording.stop').touch()
-    time.sleep(2)
+if __name__=='__main__':
+    try:
+        main()
+    except Exception as error:
+        checks.append({'name':'session-setup','status':'failed','error':str(error),'traceback':traceback.format_exc()})
+        (OUT/'result.json').write_text(json.dumps({'target':TARGET,'status':'failed','checks':checks},indent=2))
+        print(traceback.format_exc(),flush=True)
+    finally:
+        if tray_monitor: tray_monitor.terminate()
+        if tray_companion: tray_companion.terminate()
+        if anchor_monitor: anchor_monitor.terminate()
+        (OUT/'recording.stop').touch()
+        time.sleep(2)

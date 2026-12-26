@@ -74,7 +74,19 @@ start_service() {
     echo 'UsageStat did not finish starting; see app.log.' >&2
     return 1
 }
-case "$target" in sway|budgie|cosmic|hyprland) ;; *) start_service ;; esac
+# Plasma 6.8 has no X11 session. Its automatic check runs on Wayland; the
+# interactive review modes below still use the older X11 session.
+plasma_wayland=0
+if [[ "$target" == plasma && "${USAGESTAT_LAB_INTERACTIVE:-0}" != 1 && "${USAGESTAT_LAB_INTERACTIONS:-0}" != 1 ]]; then plasma_wayland=1; fi
+wait_socket() {
+    for attempt in $(seq 1 100); do
+        if [[ -S "$XDG_RUNTIME_DIR/$1" ]]; then return; fi
+        sleep 0.1
+    done
+    echo "Wayland display $1 did not start." >&2
+    return 1
+}
+case "$target" in sway|budgie|cosmic|hyprland) ;; *) if [[ "$plasma_wayland" == 0 ]]; then start_service; fi ;; esac
 case "$target" in
     lxqt)
         export XDG_CURRENT_DESKTOP=LXQt
@@ -99,7 +111,30 @@ case "$target" in
         ;;
     plasma)
         export XDG_CURRENT_DESKTOP=KDE
-        kwin_x11 --replace > /out/wm.log 2>&1 &
+        if [[ "$plasma_wayland" == 1 ]]; then
+            # KWin's nested backend needs a parent with DMABUF. The check takes
+            # its screenshots and sends its clicks through this private parent.
+            unset LIBGL_ALWAYS_SOFTWARE
+            export XDG_SESSION_TYPE=wayland
+            printf '%s\n' "output * resolution $desktop_size" 'default_border none' \
+                'for_window [app_id=".*"] fullscreen enable' > /tmp/plasma-parent.conf
+            # Plain copies, as for Sway below. KWin checks its own file name.
+            mkdir -p /tmp/plasma-lab
+            cp /usr/bin/sway /usr/bin/kwin_wayland /tmp/plasma-lab/
+            WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
+                /tmp/plasma-lab/sway -c /tmp/plasma-parent.conf > /out/parent-wm.log 2>&1 &
+            wait_socket wayland-1
+            export USAGESTAT_LAB_PARENT_DISPLAY=wayland-1
+            /tmp/plasma-lab/kwin_wayland --wayland-display wayland-1 --width "${desktop_size%x*}" --height "${desktop_size#*x}" \
+                --socket wayland-plasma > /out/wm.log 2>&1 &
+            wait_socket wayland-plasma
+            export WAYLAND_DISPLAY=wayland-plasma
+            unset DISPLAY
+            dbus-update-activation-environment WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP
+            start_service
+        else
+            kwin_x11 --replace > /out/wm.log 2>&1 &
+        fi
         plasmashell > /out/panel.log 2>&1 &
         for attempt in $(seq 1 100); do
             if gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript 'var panel = new Panel; panel.location = "top"; panel.height = 38; panel.addWidget("io.github.HashimK.usagestat");' > /out/panel-setup.log 2>&1; then break; fi

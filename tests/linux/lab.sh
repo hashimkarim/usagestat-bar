@@ -11,8 +11,8 @@ if [[ -n "${USAGESTAT_PODMAN_ROOT:-}" ]]; then podman_command+=(--root "$USAGEST
 lab_image=localhost/usagestat-linux-lab:44
 user_options=()
 device_options=()
-if [[ "$target" == sway || "$target" == hyprland ]]; then user_options=(--userns=keep-id); fi
-if [[ "$target" == hyprland ]]; then
+if [[ "$target" == sway || "$target" == hyprland || "$target" == plasma ]]; then user_options=(--userns=keep-id); fi
+if [[ "$target" == hyprland || "$target" == plasma ]]; then
     render_node="${USAGESTAT_LAB_RENDER_NODE:-/dev/dri/renderD128}"
     if [[ ! -r "$render_node" || ! -w "$render_node" ]]; then
         echo "$target nested checks need a readable/writable DRM render node: $render_node" >&2

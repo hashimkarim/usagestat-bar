@@ -12,6 +12,7 @@ import gi
 gi.require_version('Gio', '2.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import GdkPixbuf, Gio, GLib
+from interactions import Pointer
 
 OUT = Path('/out')
 TARGET = sys.argv[1]
@@ -44,11 +45,24 @@ def check(name, function):
     checks.append({'name':name, 'passed':True})
     print(f'Passed: {name}', flush=True)
 
+def plasma_parent():
+    return {**os.environ, 'WAYLAND_DISPLAY': os.environ['USAGESTAT_LAB_PARENT_DISPLAY']}
+
+def plasma_click(x, y):
+    # KWin only takes the click from an input device that stays connected.
+    plasma_pointer.move(x - 5, y)
+    time.sleep(.3)
+    plasma_pointer.move(x, y)
+    time.sleep(.3)
+    plasma_pointer.button(1)
+
 def screenshot(name):
     # These clients poll every two seconds. Capture after their next update,
     # otherwise a correct model can leave the screenshot on the previous state.
     time.sleep(3 if TARGET in ['plasma', 'i3', 'bspwm'] else .7)
-    if TARGET in ['sway','budgie','cosmic','hyprland'] and os.environ.get('USAGESTAT_LAB_INPUT') != 'x11':
+    if TARGET == 'plasma':
+        subprocess.run(['grim', str(OUT / name)], check=True, timeout=10, env=plasma_parent())
+    elif TARGET in ['sway','budgie','cosmic','hyprland'] and os.environ.get('USAGESTAT_LAB_INPUT') != 'x11':
         subprocess.run(['grim', str(OUT / name)], check=True, timeout=10)
     else:
         subprocess.run(['magick', 'import', '-window', 'root', str(OUT / name)], check=True, timeout=10)
@@ -77,6 +91,11 @@ def item_call(item, interface, method, signature, values, path=None):
         None, Gio.DBusCallFlags.NONE, 5000, None).unpack()
 
 def mapped(title):
+    if TARGET == 'plasma':
+        # KWin's own window search; it lists open windows by title.
+        found = bus.call_sync('org.kde.KWin', '/WindowsRunner', 'org.kde.krunner1', 'Match', GLib.Variant('(s)', (title,)),
+            None, Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+        return any(title in match[1] for match in found)
     if TARGET == 'cosmic':
         from toplevels import titles
         return any(title in item for item in titles())
@@ -88,11 +107,14 @@ def mapped(title):
         return title in result.stdout
     return subprocess.run(['xdotool','search','--onlyvisible','--name', title], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).returncode == 0
 
-def flat_share(name):
-    """Largest share of one color where COSMIC opens the applet's popup."""
+def popup_colors(name):
+    """Colors on a grid over the area where the native popup opens."""
     pix = GdkPixbuf.Pixbuf.new_from_file(str(OUT / name))
     data, stride, channels = pix.get_pixels(), pix.get_rowstride(), pix.get_n_channels()
-    colors = Counter(data[y*stride+x*channels:y*stride+x*channels+3] for y in range(60, 720, 4) for x in range(16, 490, 4))
+    return Counter(tuple(data[y*stride+x*channels:y*stride+x*channels+3]) for y in range(60, 720, 4) for x in range(16, 490, 4))
+
+def flat_share(name):
+    colors = popup_colors(name)
     return max(colors.values()) / sum(colors.values())
 
 def details_visible():
@@ -143,10 +165,19 @@ try:
         checks.append({'name':'panel process launched; screenshot requires visual review', 'passed':True})
     screenshot('01-panel.png')
     if TARGET == 'plasma':
-        subprocess.run(['xdotool','mousemove','120','25','click','1'],check=True)
-        screenshot('07-native-popup.png')
+        os.environ['USAGESTAT_INPUT_DISPLAY'] = os.environ['USAGESTAT_LAB_PARENT_DISPLAY']
+        plasma_pointer = Pointer()
+        plasma_click(60, 18)
+        def popup_shown():
+            # The popup is translucent; the selected provider's tab is solid.
+            screenshot('07-native-popup.png')
+            return popup_colors('07-native-popup.png')[(47, 125, 246)] > 150
+        def native_popup():
+            assert popup_colors('01-panel.png')[(47, 125, 246)] < 20
+            wait_for(popup_shown)
+        check('clicking the Plasma widget opens its native popup', native_popup)
         assert not any(error in (OUT / 'panel.log').read_text() for error in ['TypeError:', 'ReferenceError:'])
-        subprocess.run(['xdotool','key','Escape'],check=True)
+        plasma_click(1200, 700)
     if TARGET in ['lxqt', 'budgie', 'cosmic']:
         item_call(registered()[0], 'org.kde.StatusNotifierItem', 'Activate', '(ii)', (0,0))
     elif TARGET in ['xfce','cinnamon','mate','i3','bspwm']:
@@ -255,6 +286,7 @@ try:
         checks.append({'name':'two real compositor outputs with mixed 1x/2x scale and moved details window','passed':True})
     call('Preferences', '(s)', ('',))
     check('mapped existing preferences outside GNOME', lambda: wait_for(lambda: mapped('UsageStat Preferences')))
+    time.sleep(3)  # A mapped window can still be unpainted with software rendering.
     screenshot('05-preferences.png')
     for name in ['many-windows','no-cost','cost-failure','legacy','array','zero','full']:
         value = scenario(name)
