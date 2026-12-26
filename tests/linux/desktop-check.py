@@ -163,7 +163,14 @@ try:
         assert not any(error in log for error in ['GLib-GIO-ERROR', 'JS ERROR', 'Error loading applet', 'TypeError:', 'ReferenceError:']), log[-3000:]
         assert 'io.github.HashimK.usagestat' not in log or 'Error loading' not in log
         checks.append({'name':'panel process launched; screenshot requires visual review', 'passed':True})
-    screenshot('01-panel.png')
+    def meter_drawn():
+        # A slow panel can still be laying out the widget; a click would miss it.
+        screenshot('01-panel.png')
+        pix = GdkPixbuf.Pixbuf.new_from_file(str(OUT / '01-panel.png'))
+        data, stride, channels = pix.get_pixels(), pix.get_rowstride(), pix.get_n_channels()
+        return sum(data[y*stride+x*channels:y*stride+x*channels+3] == b'\x8a\xb4\xf8'
+                   for y in range(pix.get_height()) for x in range(pix.get_width())) >= 20
+    check('usage meter drawn in the panel', lambda: wait_for(meter_drawn))
     if TARGET == 'plasma':
         os.environ['USAGESTAT_INPUT_DISPLAY'] = os.environ['USAGESTAT_LAB_PARENT_DISPLAY']
         plasma_pointer = Pointer()
